@@ -212,6 +212,8 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
     @state() private mode = 'auto';
     @state() private rangeType: RangeType = 'time';
     @state() private rangesInput = '5, 10, 15, 20';
+    /** Colour ramp of the latest answer, so preview layers rebuilt for a new credit start in it. */
+    private contourColors: unknown[] | null = null;
     @state() private loading = false;
     /** The legend layer "Add as map layer" made of the current result, so the same button can take it off again. */
     @state() private addedLayerId: string | null = null;
@@ -371,10 +373,14 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
             },
             bubbles: true, composed: true,
         }));
+        // The map adds a layer asynchronously, so a colour set straight after
+        // this would reach a layer that does not exist yet and the preview would
+        // come up in the default green. Rebuilt layers start in the current ramp.
+        const colorMatch = this.contourColors;
         this.dispatchEvent(new CustomEvent('webmapx-add-layer', {
             detail: {
                 id: ISO_FILL_ID, type: 'fill', source: ISO_SOURCE_ID,
-                paint: { 'fill-color': 'rgba(120,198,121,0.4)', 'fill-opacity': 1 },
+                paint: { 'fill-color': colorMatch ?? 'rgba(120,198,121,0.4)', 'fill-opacity': 1 },
                 metadata: { isToolLayer: true, hideFromLegend: true },
             },
             bubbles: true, composed: true,
@@ -382,7 +388,7 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
         this.dispatchEvent(new CustomEvent('webmapx-add-layer', {
             detail: {
                 id: ISO_LINE_ID, type: 'line', source: ISO_SOURCE_ID,
-                paint: { 'line-color': 'rgba(120,198,121,0.8)', 'line-width': 1.5, 'line-opacity': 1 },
+                paint: { 'line-color': colorMatch ?? 'rgba(120,198,121,0.8)', 'line-width': 1.5, 'line-opacity': 1 },
                 metadata: { isToolLayer: true, hideFromLegend: true },
             },
             bubbles: true, composed: true,
@@ -405,6 +411,7 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
         // Update live layer paint to use match expression for the new contour values
         if (sortedRanges && sortedRanges.length > 0) {
             const colorMatch = buildColorMatch(sortedRanges);
+            this.contourColors = colorMatch;
             this.adapter?.updateLayerStyle(ISO_FILL_ID, ISO_FILL_ID, { 'fill-color': colorMatch });
             this.adapter?.updateLayerStyle(ISO_LINE_ID, ISO_LINE_ID, { 'line-color': colorMatch });
         }
@@ -575,6 +582,7 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
 
         try {
             const fc = await svc.calculate(this.center, ranges, this.rangeType, this.effectiveMode, key);
+            this.contourColors = buildColorMatch(ranges);
             this.creditPreviewTo(svc.attribution);
             this.setData(fc, ranges);
         } catch (err) {
