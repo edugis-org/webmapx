@@ -112,7 +112,7 @@ const ISO_SERVICES: IsoServiceDef[] = [
             if (!key) throw new Error('No OpenRouteService API key configured.');
             // ORS uses seconds for time, meters for distance
             const converted = ranges.map(r => rangeType === 'time' ? r * 60 : r * 1000);
-            const resp = await fetch(`https://api.openrouteservice.org/v2/isochrones/${mode}`, {
+            const resp = await fetch(`https://api.heigit.org/openrouteservice/v2/isochrones/${mode}`, {
                 method: 'POST',
                 headers: { 'Authorization': key, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
