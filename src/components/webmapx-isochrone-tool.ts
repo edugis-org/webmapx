@@ -208,7 +208,7 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
             : `${this.touch.click} the map to set the centre point.`;
     }
 
-    @state() private serviceId = 'openrouteservice';
+    @state() private serviceId = 'valhalla';
     @state() private mode = 'auto';
     @state() private rangeType: RangeType = 'time';
     @state() private rangesInput = '10, 20, 30';
