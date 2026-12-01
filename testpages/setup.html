@@ -1227,6 +1227,37 @@
       return baseConfig;
     }
 
+    // A renamed tool keeps its old name as an alias (tool-registry `aliases`), and the
+    // map still accepts it, but this page lists every tool under its current name only.
+    // A config saying `view-mode` therefore showed Projection unticked, and ticking it put
+    // the same tool on the map twice. Old names become current ones on the way in, so the
+    // rest of the page — and the config it saves — only ever sees the current name.
+    // Only `aliases`: `metadataAliases` such as `layers` or `legend` are names configs use
+    // as item ids, not old tool types, and must be left alone.
+    const TOOL_ALIASES = new Map(TOOL_REGISTRY.flatMap(entry => (entry.aliases ?? []).map(alias => [alias, entry.id])));
+
+    function canonicalizeToolNames(raw) {
+      if (!isPlainObject(raw.tools)) return;
+      const rename = (item) => {
+        if (!isPlainObject(item)) return;
+        const current = TOOL_ALIASES.get(item.type);
+        if (current) {
+          // An id that only repeats the type is the type's spelling, not a name of its own.
+          if (item.id === item.type) item.id = current;
+          item.type = current;
+        }
+        if (Array.isArray(item.items)) item.items.forEach(rename);
+      };
+      Object.values(raw.tools).forEach(rename);
+      // A section keyed by an old name moves to the current key, in the same place.
+      if (Object.keys(raw.tools).some(key => TOOL_ALIASES.has(key) && !(TOOL_ALIASES.get(key) in raw.tools))) {
+        raw.tools = Object.fromEntries(Object.entries(raw.tools).map(([key, section]) => {
+          const current = TOOL_ALIASES.get(key);
+          return [current && !(current in raw.tools) ? current : key, section];
+        }));
+      }
+    }
+
     // Real configs use one of 3 top-level shapes for layer catalog data (see
     // src/config/loader.ts normalizeAppConfig): `layerData` (canonical), `catalog`
     // (sources/layers arrays under a differently-named key), or `library` (older format,
@@ -1236,6 +1267,8 @@
     // ever has to deal with one shape. Runs once, in place, right after fetch.
     function normalizeRawConfig(raw) {
       if (!isPlainObject(raw)) return raw;
+
+      canonicalizeToolNames(raw);
 
       if (isPlainObject(raw.layerData)) return raw;
 
