@@ -211,7 +211,7 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
     @state() private serviceId = 'valhalla';
     @state() private mode = 'auto';
     @state() private rangeType: RangeType = 'time';
-    @state() private rangesInput = '10, 20, 30';
+    @state() private rangesInput = '5, 10, 15, 20';
     @state() private loading = false;
     /** The legend layer "Add as map layer" made of the current result, so the same button can take it off again. */
     @state() private addedLayerId: string | null = null;
@@ -532,7 +532,7 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
 
     private onRangeTypeChange(e: Event): void {
         this.rangeType = (e.target as HTMLSelectElement).value as RangeType;
-        this.rangesInput = this.rangeType === 'time' ? '10, 20, 30' : '1, 5, 10';
+        this.rangesInput = this.rangeType === 'time' ? '5, 10, 15, 20' : '1, 2, 5, 10';
     }
 
     // ─── Calculation ──────────────────────────────────────────────────────────
@@ -639,7 +639,7 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
                     <sl-input id="iso-ranges" size="small" label="Ranges (${rangeLabel}, comma-separated)"
                         .value=${this.rangesInput}
                         @sl-input=${(e: Event) => { this.rangesInput = (e.target as HTMLInputElement).value; }}
-                        placeholder="e.g. 10, 20, 30"></sl-input>
+                        placeholder="e.g. 5, 10, 15, 20"></sl-input>
                     <sl-button size="small" @click=${() => this.clearIsochrone()}><sl-icon slot="prefix" name="trash"></sl-icon>Clear</sl-button>
                 </div>
             </div>
