@@ -7,6 +7,7 @@ export class WebmapxControlGroup extends LitElement {
   @property({ type: String, reflect: true, attribute: 'panel-position' }) panelPosition = 'after'; // 'after' | 'before'
   @property({ type: String, reflect: true }) alignment = 'start'; // 'start' | 'end' | 'center'
   @property({ type: String, reflect: true, attribute: 'slot-anchor-y' }) slotAnchorY = 'top';
+  @property({ type: String, reflect: true, attribute: 'slot-anchor-x' }) slotAnchorX = 'left';
   @property({ type: Boolean, reflect: true, attribute: 'panel-active' }) panelActive = false;
   @property({ type: String, reflect: true }) priority = 'normal'; // 'normal' | 'high'
 
@@ -62,30 +63,52 @@ export class WebmapxControlGroup extends LitElement {
     
     /* Each slotted child manages its own pointer-events */
 
-    /* Keep the panel attached to the slot edge. */
-    :host([slot-anchor-y="top"])::slotted(webmapx-tool-panel) {
+    /* Keep the panel attached to the slot edge. A vertical group is a row, so
+       its cross axis is the slot's top or bottom. */
+    :host([orientation="vertical"][slot-anchor-y="top"])::slotted(webmapx-tool-panel) {
       align-self: flex-start;
     }
 
-    :host([slot-anchor-y="bottom"])::slotted(webmapx-tool-panel) {
+    :host([orientation="vertical"][slot-anchor-y="bottom"])::slotted(webmapx-tool-panel) {
       align-self: flex-end;
     }
 
-    :host([slot-anchor-y="middle"])::slotted(webmapx-tool-panel) {
+    :host([orientation="vertical"][slot-anchor-y="middle"])::slotted(webmapx-tool-panel) {
       align-self: center;
     }
 
     /* When closed, the toolbar follows the same edge as the panel. */
-    :host(:not([panel-active])[slot-anchor-y="top"])::slotted(webmapx-toolbar) {
+    :host([orientation="vertical"]:not([panel-active])[slot-anchor-y="top"])::slotted(webmapx-toolbar) {
       align-self: flex-start;
     }
 
-    :host(:not([panel-active])[slot-anchor-y="bottom"])::slotted(webmapx-toolbar) {
+    :host([orientation="vertical"]:not([panel-active])[slot-anchor-y="bottom"])::slotted(webmapx-toolbar) {
       align-self: flex-end;
     }
 
-    :host(:not([panel-active])[slot-anchor-y="middle"])::slotted(webmapx-toolbar) {
+    :host([orientation="vertical"]:not([panel-active])[slot-anchor-y="middle"])::slotted(webmapx-toolbar) {
       align-self: center;
+    }
+
+    /* A horizontal group is a column, so its cross axis is the slot's left or
+       right, and both the toolbar and the panel keep to that side whether the
+       panel is open or not. Handed down as custom properties, because the
+       toolbar and the panel each set align-self on their own :host, and that
+       outranks a ::slotted rule from here. Before, a right-hand toolbar's
+       buttons jumped to the far edge of the panel as soon as it opened. */
+    :host([orientation="horizontal"][slot-anchor-x="left"]) {
+      --webmapx-toolbar-align-self: flex-start;
+      --webmapx-panel-align-self: flex-start;
+    }
+
+    :host([orientation="horizontal"][slot-anchor-x="right"]) {
+      --webmapx-toolbar-align-self: flex-end;
+      --webmapx-panel-align-self: flex-end;
+    }
+
+    :host([orientation="horizontal"][slot-anchor-x="center"]) {
+      --webmapx-toolbar-align-self: center;
+      --webmapx-panel-align-self: center;
     }
 
   `;
@@ -120,6 +143,7 @@ export class WebmapxControlGroup extends LitElement {
   private updateSlotAnchor() {
     const slotName = this.getAttribute('slot') ?? '';
     this.slotAnchorY = slotName.includes('bottom') ? 'bottom' : slotName.includes('middle') ? 'middle' : 'top';
+    this.slotAnchorX = slotName.includes('right') ? 'right' : slotName.includes('left') ? 'left' : 'center';
   }
 
   private observePanelState() {
