@@ -6,7 +6,7 @@ import type { AnyLayerConfig, StandardLayerConfig, SourceConfig, GeoJSONSourceCo
 import { normalizeCompositeLayer, findNormalizedSource, type NormalizedCompositeSpec } from '../composite-layer-utils';
 import { MapStateStore } from '../../store/map-state-store';
 import * as L from 'leaflet';
-import { LeafletLayerFactory } from './LeafletLayerFactory';
+import { LeafletLayerFactory, type FilteredGeoJSON } from './LeafletLayerFactory';
 
 const WARPEDMAP_PROTOCOL = 'warpedmap://';
 
@@ -486,9 +486,10 @@ export class MapLayerService implements ILayerService {
         for (const [nativeLayerId, usedSourceId] of this.nativeLayerToSource.entries()) {
             if (usedSourceId !== sourceId) continue;
             const layer = this.nativeLayerInstances.get(nativeLayerId) as L.GeoJSON | undefined;
-            const data = layer && typeof (layer as any).toGeoJSON === 'function'
-                ? (layer as any).toGeoJSON()
-                : null;
+            // What a filter hides is still the source's: answering with only the
+            // shown features lost the rest for good when a layer was rebuilt.
+            const data = (layer as FilteredGeoJSON | undefined)?._webmapxData
+                ?? (layer && typeof (layer as any).toGeoJSON === 'function' ? (layer as any).toGeoJSON() : null);
             if (!data) continue;
             if (data.type === 'FeatureCollection') return data as GeoJSON.FeatureCollection;
             if (data.type === 'Feature') return { type: 'FeatureCollection', features: [data as GeoJSON.Feature] };
@@ -517,6 +518,7 @@ export class MapLayerService implements ILayerService {
             if (!layer || typeof (layer as any).clearLayers !== 'function' || typeof (layer as any).addData !== 'function') continue;
             (layer as any).clearLayers();
             (layer as any).addData(data);
+            if ((layer as FilteredGeoJSON)._webmapxData) (layer as FilteredGeoJSON)._webmapxData = data;
             updated = true;
         }
         return updated;

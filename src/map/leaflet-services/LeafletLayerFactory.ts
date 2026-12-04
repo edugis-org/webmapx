@@ -40,6 +40,9 @@ export interface LeafletLayerSpec {
     layer: L.Layer;
 }
 
+/** A filtered GeoJSON layer, with the data it was made from before the filter. */
+export type FilteredGeoJSON = L.GeoJSON & { _webmapxData?: GeoJSON.FeatureCollection | GeoJSON.Feature };
+
 export class LeafletLayerFactory {
     static createXYZLayer(layerId: string, sourceConfig: SourceConfig, pane?: string): LeafletLayerSpec | null {
         if (sourceConfig.type !== 'raster' || sourceConfig.service !== 'xyz') return null;
@@ -148,6 +151,9 @@ export class LeafletLayerFactory {
                 interactive: true,
                 ...paneOption
             });
+            // Leaflet keeps only the features the filter lets through, and the
+            // source's data has to be answerable in full (see getSourceData).
+            if (filterFunction) (layer as FilteredGeoJSON)._webmapxData = data;
             const specId = style.id ? `${logicalLayerId}-${style.id}` : `${logicalLayerId}-${style.type}-${specs.length}`;
             specs.push({ id: specId, type: 'geojson', layer });
 

@@ -6,6 +6,7 @@ import type { IQueryService, QueryLocation, QueryOptions, FeatureInfo } from '..
 import type { ILayerService } from '../IMapInterfaces';
 import type { MapStateStore } from '../../store/map-state-store';
 import { fetchWMSFeatureInfo } from '../wms-feature-info';
+import { matchesFilter } from '../../utils/maplibre-expression-evaluator';
 
 export class MapQueryService implements IQueryService {
     constructor(
@@ -64,7 +65,9 @@ export class MapQueryService implements IQueryService {
                             const minz = typeof s?.minzoom === 'number' ? s.minzoom : 0;
                             const maxz = typeof s?.maxzoom === 'number' ? s.maxzoom + 1 : 24;
                             if (zoom < minz || zoom >= maxz) continue;
-                            if (s?.filter && !this.matchesFilter(s.filter, props)) continue;
+                            // The full style-spec evaluator: a hand-rolled one knew only simple
+                            // comparisons and passed anything else, such as the filter tool's.
+                            if (s?.filter && !matchesFilter(s.filter, { type: 'Feature', geometry: { type: geomType }, properties: props } as never, zoom)) continue;
                             subLayerId = String(s.id ?? '').replace(/^style:/, '');
                             subLayerType = s.type;
                             subLayerIndex = i;
@@ -132,54 +135,6 @@ export class MapQueryService implements IQueryService {
         }
 
         return results;
-    }
-
-    /** Evaluate a MapLibre filter expression against feature properties. */
-    private matchesFilter(filter: unknown, props: Record<string, unknown>): boolean {
-        if (!Array.isArray(filter) || filter.length === 0) return true;
-        const op = filter[0];
-        if (op === 'all') return (filter.slice(1) as unknown[]).every(f => this.matchesFilter(f, props));
-        if (op === 'any') return (filter.slice(1) as unknown[]).some(f => this.matchesFilter(f, props));
-        if (op === 'none') return !(filter.slice(1) as unknown[]).some(f => this.matchesFilter(f, props));
-
-        const resolve = (v: unknown): unknown => {
-            if (Array.isArray(v) && v[0] === 'get') return props[v[1] as string];
-            if (Array.isArray(v) && v[0] === 'geometry-type') return undefined; // ignore geometry checks
-            if (Array.isArray(v) && v[0] === 'zoom') return undefined; // zoom handled elsewhere
-            return v;
-        };
-
-        const lhs = resolve(filter[1]);
-        const rhs = resolve(filter[2]);
-
-        if (op === '==' || op === '===') return lhs === rhs;
-        if (op === '!=' || op === '!==') return lhs !== rhs;
-        if (op === '<')  return Number(lhs) < Number(rhs);
-        if (op === '<=') return Number(lhs) <= Number(rhs);
-        if (op === '>')  return Number(lhs) > Number(rhs);
-        if (op === '>=') return Number(lhs) >= Number(rhs);
-
-        if (op === 'match') {
-            // ["match", ["get", "prop"], v1, result1, v2, result2, ..., default]
-            const input = resolve(filter[1]);
-            for (let i = 2; i + 1 < filter.length; i += 2) {
-                const matchVal = filter[i];
-                if (Array.isArray(matchVal) ? matchVal.includes(input) : matchVal === input) {
-                    return Boolean(filter[i + 1]);
-                }
-            }
-            return Boolean(filter[filter.length - 1]);
-        }
-
-        if (op === 'in') {
-            const input = resolve(filter[1]);
-            return (filter.slice(2) as unknown[]).includes(input);
-        }
-
-        if (op === 'has') return props[filter[1] as string] !== undefined;
-        if (op === '!has') return props[filter[1] as string] === undefined;
-
-        return true; // unknown op — assume match
     }
 
     private resolveRegisteredLayerId(nativeLayer: Record<string, unknown>, nativeLayerId: string | undefined, mapLayers: Record<string, unknown>): string | null {

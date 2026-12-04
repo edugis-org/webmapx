@@ -118,6 +118,7 @@ export async function createFrozenMap(
     for (const entry of unresolved) {
       await element.addLayerRequest(entry.request, entry.fallback, entry.options);
     }
+    await replayFilters(liveAdapter, adapter);
     replayLayerSettings(liveAdapter, adapter);
     replayMapState(liveAdapter, adapter);
   } else {
@@ -231,6 +232,29 @@ async function replayRuntimeLayers(
     if (!added) failed.push(entry);
   }
   return failed;
+}
+
+/**
+ * Gives the frozen layers the filters the live ones draw with. A layer request
+ * is the layer as it was added, so a filter put on since (the filter tool)
+ * would be missing, and the frozen half would show features the live one hid.
+ */
+async function replayFilters(liveAdapter: IMap, frozenAdapter: IMap): Promise<void> {
+  for (const id of Object.keys(liveAdapter.store.getState().mapLayers ?? {})) {
+    const live = liveAdapter.getSubLayers(id);
+    const frozen = frozenAdapter.getSubLayers(id);
+    if (!live || !frozen) continue;
+    const filters = new Map(live.map((sub) => [sub.id, sub.filter]));
+    const differs = frozen.some((sub) => filters.has(sub.id)
+      && JSON.stringify(filters.get(sub.id)) !== JSON.stringify(sub.filter));
+    if (!differs) continue;
+    await frozenAdapter.setSubLayers(id, frozen.map((sub) => {
+      if (!filters.has(sub.id)) return sub;
+      const { filter: _filter, ...rest } = sub;
+      const filter = filters.get(sub.id);
+      return filter === undefined ? rest : { ...rest, filter };
+    }));
+  }
 }
 
 /**
