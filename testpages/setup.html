@@ -1308,7 +1308,8 @@
     let LEAF_TOOLBAR_TOOLS = [];
     function refreshToolLists() {
       TOOLBAR_TOOLS = KNOWN_TOOLS.filter(t => !t.standalone);
-      STANDALONE_TOOLS = KNOWN_TOOLS.filter(t => t.standalone);
+      // Placement 'both' (the map-language picker) is offered in both places.
+      STANDALONE_TOOLS = KNOWN_TOOLS.filter(t => t.standalone || t.alsoStandalone);
       LEAF_TOOLBAR_TOOLS = TOOLBAR_TOOLS.filter(t => !CONTAINER_TOOL_IDS.has(t.id));
     }
 
@@ -1443,6 +1444,15 @@
       megaReset: { position: 'top-center' },
     };
 
+    // Options only the standalone form of a placement-'both' tool has: on a toolbar
+    // `visible` would only empty the panel, so it is not offered there.
+    const STANDALONE_EXTRA_PROPS = {
+      maplanguage: { position: 'bottom-left', visible: true, language: 'browser' },
+    };
+    function standaloneDefaults(id) {
+      return { position: 'top-left', ...(TOOL_EXTRA_PROPS[id] ?? {}), ...(STANDALONE_EXTRA_PROPS[id] ?? {}) };
+    }
+
     const LAYOUT_POSITIONS = [
       'top-left','middle-left','bottom-left',
       'top-center','middle-center','bottom-center',
@@ -1456,6 +1466,8 @@
       defaultFormat:   ['geographic-en', 'geographic-local', 'lonlat', 'latlon'],
       position:        LAYOUT_POSITIONS,
       orientation:     ['vertical', 'horizontal'],
+      // Map-language picker; 'browser' follows the visitor, 'local' shows each place's own name.
+      language:        ['browser', 'local', 'en', 'nl', 'de', 'fr', 'es', 'it'],
       'panel-position': ['after', 'before'],
       provider:        ['nominatim', 'pdok'],
       direction:       ['up', 'down', 'left', 'right'],
@@ -1892,14 +1904,12 @@
           const propsKey = `${key}:props`;
           const item = inConfig.get(tool.id);
           const inCfg = item !== undefined;
-          // Fall back to top-level standalone config for dual-mode tools (e.g. maplanguage)
-          const standaloneVal = !inCfg && tools[tool.id] && typeof tools[tool.id] === 'object' ? tools[tool.id] : null;
           // Merge extra prop defaults so options like search's "provider" surface in the
           // ⚙ popup even when absent from the config JSON (mirrors the standalone-tool path).
           const titleIconDefaults = { title: tool.label, ...(typeof tool.icon === 'string' ? { icon: tool.icon } : {}) };
           const itemOrDefault = pluginToolProps(tool.id, tools) ?? (TOOL_EXTRA_PROPS[tool.id]
-            ? { ...titleIconDefaults, ...TOOL_EXTRA_PROPS[tool.id], ...(inCfg ? item : (standaloneVal ?? {})) }
-            : { ...titleIconDefaults, ...(inCfg ? item : (standaloneVal ?? {})) });
+            ? { ...titleIconDefaults, ...TOOL_EXTRA_PROPS[tool.id], ...(inCfg ? item : {}) }
+            : { ...titleIconDefaults, ...(inCfg ? item : {}) });
           const defaultEnabled = inCfg ? item.enabled !== false : false;
           const enabled = overrides[key] !== undefined ? overrides[key] : defaultEnabled;
           const cb = document.createElement('input');
@@ -1999,7 +2009,7 @@
         const val = tools[tool.id];
         const inCfg = val !== undefined && val !== null && typeof val === 'object';
         // not in config or null → give a default so the ⚙ editor still appears
-        const valOrDefault = { position: 'top-left', ...(TOOL_EXTRA_PROPS[tool.id] ?? {}), ...(isPluginTool(tool.id) && !inCfg ? pluginTemplate(tool.id) : {}), ...(inCfg ? val : {}) };
+        const valOrDefault = { ...standaloneDefaults(tool.id), ...(isPluginTool(tool.id) && !inCfg ? pluginTemplate(tool.id) : {}), ...(inCfg ? val : {}) };
         const defaultEnabled = val !== undefined ? (inCfg ? val.enabled !== false : true) : false;
         const enabled = overrides[key] !== undefined ? overrides[key] : defaultEnabled;
         const cb = document.createElement('input');
@@ -3945,7 +3955,7 @@
         // The defaults the ⚙ editor shows (see buildUI) must also be what is
         // written: a tool enabled without touching its options otherwise got
         // no position at all, and only a changed value ever reached the config.
-        const shownDefaults = { position: 'top-left', ...(TOOL_EXTRA_PROPS[tool.id] ?? {}) };
+        const shownDefaults = standaloneDefaults(tool.id);
         const existing = tools[tool.id];
         if (existing !== null && existing && typeof existing === 'object') {
           if (enabledOverride !== undefined) tools[tool.id] = { ...shownDefaults, ...existing, enabled: enabledOverride };

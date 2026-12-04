@@ -223,7 +223,7 @@ export const DEFAULT_TOOL_METADATA: Record<string, ToolMetadata> = {};
  * Canonical tool list for the config editor and the setup page — one entry per
  * tool, aliases excluded.
  */
-export const KNOWN_TOOLS: Array<{ id: string; label: string; icon?: ToolIconConfig; standalone?: boolean; plugin?: boolean }> = [];
+export const KNOWN_TOOLS: Array<{ id: string; label: string; icon?: ToolIconConfig; standalone?: boolean; alsoStandalone?: boolean; plugin?: boolean }> = [];
 
 const CANONICAL_IDS = new Map<string, string>();
 
@@ -259,6 +259,8 @@ function indexTool(entry: ToolRegistryEntry, plugin: boolean): void {
                 label: entry.label,
                 icon: entry.icon,
                 ...(entry.placement === 'standalone' ? { standalone: true } : {}),
+                // A toolbar tool that can also stand on the map by itself (placement 'both').
+                ...(entry.placement === 'both' ? { alsoStandalone: true } : {}),
                 ...(plugin ? { plugin: true } : {}),
             });
         }
