@@ -37,7 +37,7 @@ export type SpatialOp =
     | { op: 'buffer'; distanceMeters: number; segments?: number; input: GeoJSON.FeatureCollection; centerLat?: number }
     | ({ op: 'geoprocess' } & GeoprocessRequest)
     | { op: 'convertToGeoJSON'; data: ArrayBuffer; filename: string }
-    | { op: 'inspectFile'; data: ArrayBuffer; filename: string }
+    | { op: 'inspectFile'; file: Blob; filename: string }
     | { op: 'convertFileLayer'; sessionKey: string; layerName: string }
     | { op: 'closeFile'; sessionKey: string }
     | { op: 'ping' };
@@ -175,18 +175,19 @@ function detectGmlSrs(data: ArrayBuffer): string | null {
 
 // ─── Multi-layer file session store ──────────────────────────────────────────
 
-// Sessions store the raw file data so each layer can be converted on its own.
-const fileSessions = new Map<string, { data: ArrayBuffer; filename: string; totalLayers: number }>();
+// Sessions keep the dropped file (a Blob reference, not its bytes) so each layer
+// can be converted on its own without reading the whole file into memory.
+const fileSessions = new Map<string, { file: Blob; filename: string; totalLayers: number }>();
 let sessionCounter = 0;
 
 async function inspectFile(
     gdal: GdalInstance,
-    data: ArrayBuffer,
+    file: Blob,
     filename: string,
 ): Promise<{ sessionKey: string; layers: GpkgLayerInfo[] }> {
     // Strip path separators: gdal3.js WORKERFS mounts by file.name and can't create subdirs
     const gdalName = filename.split('/').pop()!;
-    const { ds, fast, close } = await openInput(gdal, new File([data], gdalName));
+    const { ds, fast, close } = await openInput(gdal, new File([file], gdalName));
     let found: { name: string; featureCount: number; estimated?: boolean }[];
     try {
         // getInfo counts every layer in full, which is the slow part this avoids.
@@ -203,7 +204,7 @@ async function inspectFile(
 
 
     const sessionKey = `fs-${++sessionCounter}`;
-    fileSessions.set(sessionKey, { data, filename: gdalName, totalLayers: layers.length });
+    fileSessions.set(sessionKey, { file, filename: gdalName, totalLayers: layers.length });
     return { sessionKey, layers };
 }
 
@@ -218,13 +219,13 @@ async function convertFileLayer(
     // Safe output name: WASM FS path must not contain spaces or special chars
     const safeName = layerName.replace(/[^a-zA-Z0-9_-]/g, '_');
 
-    const { ds, close } = await openInput(gdal, new File([session.data], session.filename));
+    const { ds, close } = await openInput(gdal, new File([session.file], session.filename));
 
     // For GML: GDAL's driver may not find the source CRS when srsName appears
     // only on individual feature geometries (not the root element). Scan the
     // first 32 KB for any srsName and pass it as -s_srs explicitly.
     const isGml = /\.gml$/i.test(session.filename);
-    const detectedSrs = isGml ? detectGmlSrs(session.data) : null;
+    const detectedSrs = isGml ? detectGmlSrs(await session.file.slice(0, 32768).arrayBuffer()) : null;
 
     const sSrsArgs: string[] = detectedSrs ? ['-s_srs', detectedSrs] : [];
 
@@ -310,7 +311,7 @@ self.onmessage = async (e: MessageEvent<SpatialRequest>) => {
         const gdal = await getGdal();
 
         if (operation.op === 'inspectFile') {
-            const { sessionKey, layers } = await inspectFile(gdal, operation.data, operation.filename);
+            const { sessionKey, layers } = await inspectFile(gdal, operation.file, operation.filename);
             reply({ opId, status: 'inspected', sessionKey, layers });
             return;
         }

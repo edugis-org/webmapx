@@ -308,12 +308,12 @@ export async function buildLayerConfigsFromGroup(group: NamedBlob[], layerPicker
           const { runInspectFile, runConvertFileLayer, runCloseFile, terminateSpatialWorker } = await import('./spatial-worker-manager');
           cancelRef.fn = terminateSpatialWorker;
 
-          progress.setStep('Loading into memory…');
-          const data = await item.blob.arrayBuffer();
-          if (progress.cancelled) continue;
-
+          // The file itself goes to the worker, not its bytes: reading it into an
+          // ArrayBuffer first fails outright for files of several GB (NotReadableError)
+          // and would undo the point of opening it on WORKERFS, which reads only the
+          // pages GDAL asks for.
           progress.setStep('Opening file…');
-          const { sessionKey, layers } = await runInspectFile(data, item.name);
+          const { sessionKey, layers } = await runInspectFile(item.blob, item.name);
           try {
             if (progress.cancelled) continue;
 
@@ -392,12 +392,12 @@ export async function buildLayerConfigsFromGroup(group: NamedBlob[], layerPicker
           const { runInspectFile, runConvertFileLayer, runCloseFile, terminateSpatialWorker } = await import('./spatial-worker-manager');
           cancelRef.fn = terminateSpatialWorker;
 
-          progress.setStep('Loading into memory…');
-          const data = await item.blob.arrayBuffer();
-          if (progress.cancelled) continue;
-
+          // The file itself goes to the worker, not its bytes: reading it into an
+          // ArrayBuffer first fails outright for files of several GB (NotReadableError)
+          // and would undo the point of opening it on WORKERFS, which reads only the
+          // pages GDAL asks for.
           progress.setStep('Opening file…');
-          const { sessionKey, layers } = await runInspectFile(data, item.name);
+          const { sessionKey, layers } = await runInspectFile(item.blob, item.name);
           try {
             if (progress.cancelled) continue;
 
