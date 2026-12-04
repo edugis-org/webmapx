@@ -105,6 +105,7 @@ The archive path after `pmtiles://` is resolved relative to the config file, lik
 | `data` | `string` | `data/sealevel/lambeck2014-approx.json` | Sea level curve (config asset) for time mode; `""` turns time mode off. |
 | `tiles` | `string` | `../data/coastal_zones.pmtiles` | Coastal zones archive (config asset, `pmtiles://` optional). Only used when the map does not already show `layer`. |
 | `geojson` | `string` | `../data/coastal_zones_16m.geojson` | The same zones as GeoJSON (16′), used instead of `tiles` on an engine that cannot read PMTiles. |
+| `transparency` | `number` | `0` | Transparency (0–100, as on the legend slider) of the layer the tool adds, e.g. `65` for 35% opacity. A layer the tool adopts keeps its own. |
 
 An attribute on the element overrides the config section.
 

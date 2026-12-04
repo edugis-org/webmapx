@@ -181,6 +181,12 @@ export class WebmapxSealevelTool extends WebmapxModalTool {
      * `tiles` when the engine cannot draw a `pmtiles://` source.
      */
     @property({ type: String }) geojson: string | null = null;
+    /**
+     * Transparency (0-100, the legend slider's scale) of the layer the tool
+     * lends. A layer it adopts keeps the transparency it already has: that
+     * layer is the config's, or the user's, not the tool's.
+     */
+    @property({ type: Number }) transparency = 0;
 
     /** Where the slider stands. Starts at today and outlives the panel. */
     @state() private level: number | null = null;
@@ -263,7 +269,7 @@ export class WebmapxSealevelTool extends WebmapxModalTool {
         for (const key of ['layer', 'attribute', 'water', 'land', 'tiles', 'geojson'] as const) {
             if (!this.hasAttribute(key) && typeof section[key] === 'string') this[key] = section[key] as string;
         }
-        for (const key of ['min', 'max', 'step', 'today'] as const) {
+        for (const key of ['min', 'max', 'step', 'today', 'transparency'] as const) {
             if (!this.hasAttribute(key) && typeof section[key] === 'number') this[key] = section[key] as number;
         }
         if (Array.isArray(section.levels) && section.levels.every((v) => typeof v === 'number')) {
@@ -390,7 +396,11 @@ export class WebmapxSealevelTool extends WebmapxModalTool {
             title: 'Coastal zones',
             // Rebuilt from the tool's permalink state rather than by id: no
             // catalog knows this layer, and its format depends on the engine.
-            metadata: { title: 'Coastal zones', ownerTool: this.permalinkKey },
+            metadata: {
+                title: 'Coastal zones',
+                ownerTool: this.permalinkKey,
+                ...(this.transparency > 0 ? { transparency: Math.min(this.transparency, 100) } : {}),
+            },
         };
     }
 

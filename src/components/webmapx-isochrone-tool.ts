@@ -112,7 +112,7 @@ const ISO_SERVICES: IsoServiceDef[] = [
             if (!key) throw new Error('No OpenRouteService API key configured.');
             // ORS uses seconds for time, meters for distance
             const converted = ranges.map(r => rangeType === 'time' ? r * 60 : r * 1000);
-            const resp = await fetch(`https://api.openrouteservice.org/v2/isochrones/${mode}`, {
+            const resp = await fetch(`https://api.heigit.org/openrouteservice/v2/isochrones/${mode}`, {
                 method: 'POST',
                 headers: { 'Authorization': key, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -208,10 +208,12 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
             : `${this.touch.click} the map to set the centre point.`;
     }
 
-    @state() private serviceId = 'openrouteservice';
+    @state() private serviceId = 'valhalla';
     @state() private mode = 'auto';
     @state() private rangeType: RangeType = 'time';
-    @state() private rangesInput = '10, 20, 30';
+    @state() private rangesInput = '5, 10, 15, 20';
+    /** Colour ramp of the latest answer, so preview layers rebuilt for a new credit start in it. */
+    private contourColors: unknown[] | null = null;
     @state() private loading = false;
     /** The legend layer "Add as map layer" made of the current result, so the same button can take it off again. */
     @state() private addedLayerId: string | null = null;
@@ -371,10 +373,14 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
             },
             bubbles: true, composed: true,
         }));
+        // The map adds a layer asynchronously, so a colour set straight after
+        // this would reach a layer that does not exist yet and the preview would
+        // come up in the default green. Rebuilt layers start in the current ramp.
+        const colorMatch = this.contourColors;
         this.dispatchEvent(new CustomEvent('webmapx-add-layer', {
             detail: {
                 id: ISO_FILL_ID, type: 'fill', source: ISO_SOURCE_ID,
-                paint: { 'fill-color': 'rgba(120,198,121,0.4)', 'fill-opacity': 1 },
+                paint: { 'fill-color': colorMatch ?? 'rgba(120,198,121,0.4)', 'fill-opacity': 1 },
                 metadata: { isToolLayer: true, hideFromLegend: true },
             },
             bubbles: true, composed: true,
@@ -382,7 +388,7 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
         this.dispatchEvent(new CustomEvent('webmapx-add-layer', {
             detail: {
                 id: ISO_LINE_ID, type: 'line', source: ISO_SOURCE_ID,
-                paint: { 'line-color': 'rgba(120,198,121,0.8)', 'line-width': 1.5, 'line-opacity': 1 },
+                paint: { 'line-color': colorMatch ?? 'rgba(120,198,121,0.8)', 'line-width': 1.5, 'line-opacity': 1 },
                 metadata: { isToolLayer: true, hideFromLegend: true },
             },
             bubbles: true, composed: true,
@@ -405,6 +411,7 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
         // Update live layer paint to use match expression for the new contour values
         if (sortedRanges && sortedRanges.length > 0) {
             const colorMatch = buildColorMatch(sortedRanges);
+            this.contourColors = colorMatch;
             this.adapter?.updateLayerStyle(ISO_FILL_ID, ISO_FILL_ID, { 'fill-color': colorMatch });
             this.adapter?.updateLayerStyle(ISO_LINE_ID, ISO_LINE_ID, { 'line-color': colorMatch });
         }
@@ -532,7 +539,7 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
 
     private onRangeTypeChange(e: Event): void {
         this.rangeType = (e.target as HTMLSelectElement).value as RangeType;
-        this.rangesInput = this.rangeType === 'time' ? '10, 20, 30' : '1, 5, 10';
+        this.rangesInput = this.rangeType === 'time' ? '5, 10, 15, 20' : '1, 2, 5, 10';
     }
 
     // ─── Calculation ──────────────────────────────────────────────────────────
@@ -575,6 +582,7 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
 
         try {
             const fc = await svc.calculate(this.center, ranges, this.rangeType, this.effectiveMode, key);
+            this.contourColors = buildColorMatch(ranges);
             this.creditPreviewTo(svc.attribution);
             this.setData(fc, ranges);
         } catch (err) {
@@ -639,7 +647,7 @@ export class WebmapxIsochroneTool extends WebmapxModalTool {
                     <sl-input id="iso-ranges" size="small" label="Ranges (${rangeLabel}, comma-separated)"
                         .value=${this.rangesInput}
                         @sl-input=${(e: Event) => { this.rangesInput = (e.target as HTMLInputElement).value; }}
-                        placeholder="e.g. 10, 20, 30"></sl-input>
+                        placeholder="e.g. 5, 10, 15, 20"></sl-input>
                     <sl-button size="small" @click=${() => this.clearIsochrone()}><sl-icon slot="prefix" name="trash"></sl-icon>Clear</sl-button>
                 </div>
             </div>
