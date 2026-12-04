@@ -8,6 +8,7 @@
  * nothing has to be remembered beside the layer.
  */
 import { convertFilter } from '@maplibre/maplibre-gl-style-spec';
+import { matchesFilter } from './maplibre-expression-evaluator';
 
 export type FieldKind = 'string' | 'number' | 'boolean' | 'mixed';
 
@@ -203,4 +204,66 @@ export function readFilter(raw: unknown): LayerFilter | null {
         conditions: conditions.map(({ field, kind, operator, value }) => ({ field, kind, operator, value })),
         ...(typeof doc.sourceLayer === 'string' ? { sourceLayer: doc.sourceLayer } : {}),
     };
+}
+
+/** A filter in words, for the legend: `name is Egypt and pop is more than 5`. */
+export function describeFilter(filter: LayerFilter): string {
+    return filter.conditions.filter(isComplete).map((c) => {
+        const op = OPERATOR_LABELS[c.operator];
+        return needsValue(c.operator) ? `${c.field} ${op} ${c.value.trim()}` : `${c.field} ${op}`;
+    }).join(filter.match === 'all' ? ' and ' : ' or ');
+}
+
+/** The features of a collection that pass `filter`; the collection itself when nothing is filled in. */
+export function filterCollection(collection: GeoJSON.FeatureCollection, filter: LayerFilter): GeoJSON.FeatureCollection {
+    const expression = filterExpression(filter);
+    if (!expression) return collection;
+    return { ...collection, features: collection.features.filter((f) => matchesFilter(expression, f as never)) };
+}
+
+/** One source a layer draws from: the key its sublayers name it by, and the id the engine knows it under. */
+export interface LayerSourceRef {
+    key: string;
+    engineId: string;
+}
+
+/**
+ * The sources a layer draws from. A composite's sources are its own and
+ * registered as `<layerId>:<key>`; a plain layer names a source by id, which
+ * another layer may name too.
+ */
+export function layerSourceRefs(layerId: string, entry: Record<string, unknown> | undefined): LayerSourceRef[] {
+    const sublayers = Array.isArray(entry?.sublayers) ? entry!.sublayers as Array<Record<string, unknown>> : [];
+    if (sublayers.length > 0) {
+        const keys = new Set(sublayers.map((sub) => sub.source).filter((s): s is string => typeof s === 'string'));
+        return [...keys].map((key) => ({ key, engineId: `${layerId}:${key}` }));
+    }
+    return typeof entry?.sourceId === 'string' ? [{ key: entry.sourceId, engineId: entry.sourceId }] : [];
+}
+
+/** Whether a layer other than `layerId` draws from this source too. */
+export function sourceSharedWith(engineId: string, layerId: string, mapLayers: Record<string, Record<string, unknown>>): boolean {
+    return Object.entries(mapLayers).some(([id, entry]) =>
+        id !== layerId && layerSourceRefs(id, entry).some((ref) => ref.engineId === engineId));
+}
+
+/** What the filter tool keeps per layer: the filter, and how it was applied. */
+export interface AppliedFilter {
+    filter: LayerFilter;
+    /**
+     * `layer`: a new layer holding what passes (`from` names the original).
+     * `data`: the layer's own GeoJSON was cut down to what passes.
+     * `render`: a tiled layer draws through the filter; its tiles hold the rest.
+     */
+    mode: 'layer' | 'data' | 'render';
+    from?: string;
+}
+
+/** An applied filter as a permalink carries it, read back; null when it is not one. */
+export function readAppliedFilter(raw: unknown): AppliedFilter | null {
+    const doc = raw as { filter?: unknown; mode?: unknown; from?: unknown } | null;
+    const filter = readFilter(doc?.filter);
+    if (!doc || !filter) return null;
+    if (doc.mode === 'layer') return typeof doc.from === 'string' ? { filter, mode: 'layer', from: doc.from } : null;
+    return { filter, mode: doc.mode === 'data' ? 'data' : 'render' };
 }

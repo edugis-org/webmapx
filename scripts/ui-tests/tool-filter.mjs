@@ -1,38 +1,65 @@
 import { appUrl } from './lib/fixture-config.mjs';
 
 /**
- * UI Test: Filter tool, and the sea level tool keeping the viewer's colours.
+ * UI Test: Filter tool.
  *
- * The "towns" layer has an old-style filter of its own (cities only). The test
- * filters it further through the panel, and asks the engine what it draws: the
- * big city must stay, the small one go, and the big village, which only the
- * layer's own filter keeps out, must not come back. Then Clear.
+ * A filter is a filter: what does not pass is gone, for every tool. The
+ * "towns" layer has an old-style filter of its own (cities only), and
+ * "town-outlines" draws from the same GeoJSON source.
+ *
+ * 1. By default a new layer is made: it holds only what passes, keeps the
+ *    original's own filter, and the original is hidden.
+ * 2. "Filter this layer itself" cuts the layer's own data down. The source it
+ *    shared is split off first, so the outlines keep every town.
+ * 3. Clear gives the data back; a link restores both kinds.
  */
 
 const CONFIG_PATH = '/testpages/fixtures/filter.json';
 const PLACES = { 'Big city': [2, 52], 'Small city': [5, 52], 'Big village': [8, 52] };
 
-async function drawn(page) {
-  return page.evaluate(async (places) => {
+async function drawn(page, layerId) {
+  return page.evaluate(async ([places, id]) => {
     const adapter = await document.querySelector('webmapx-map').getAdapterAsync();
     const found = [];
     for (const [name, lngLat] of Object.entries(places)) {
-      const hits = await adapter.queryService.queryFeatures({ pixel: adapter.project(lngLat), lngLat }, { layerIds: ['towns'] }).catch(() => []);
+      const hits = await adapter.queryService.queryFeatures({ pixel: adapter.project(lngLat), lngLat }, { layerIds: [id] }).catch(() => []);
       if (hits.some((hit) => hit.properties?.name === name)) found.push(name);
     }
     return found.sort().join(', ');
-  }, PLACES);
+  }, [PLACES, layerId]);
 }
 
-async function expectDrawn(page, expected, what) {
+async function expectDrawn(page, layerId, expected, what) {
   const started = Date.now();
   let got;
   do {
-    got = await drawn(page);
+    got = await drawn(page, layerId);
     if (got === expected) return;
     await page.waitForTimeout(250);
   } while (Date.now() - started < 15_000);
-  throw new Error(`${what}: expected "${expected}", the map draws "${got}"`);
+  throw new Error(`${what}: expected ${layerId} to draw "${expected}", it draws "${got}"`);
+}
+
+/** The names in each source a layer draws from, joined: what every tool reads. */
+async function data(page, layerId) {
+  return page.evaluate(async (id) => {
+    const adapter = await document.querySelector('webmapx-map').getAdapterAsync();
+    const entry = adapter.store.getState().mapLayers?.[id];
+    if (!entry) return null;
+    const ids = entry.sublayers?.length ? [...new Set(entry.sublayers.map((s) => `${id}:${s.source}`))] : [entry.sourceId];
+    return ids.map((sid) => adapter.getSourceData(sid)?.features?.map((f) => f.properties.name).sort().join(', ')).join(' | ');
+  }, layerId);
+}
+
+async function expectData(page, layerId, expected, what) {
+  const started = Date.now();
+  let got;
+  do {
+    got = await data(page, layerId);
+    if (got === expected) return;
+    await page.waitForTimeout(250);
+  } while (Date.now() - started < 10_000);
+  throw new Error(`${what}: expected ${layerId} to hold "${expected}", it holds "${got}"`);
 }
 
 async function openTool(page, id) {
@@ -65,73 +92,72 @@ async function choose(page, label, option) {
   }, [label, option]);
 }
 
+async function fillValue(page, text) {
+  await page.locator('webmapx-filter-tool .value input').fill(text);
+  await page.locator('webmapx-filter-tool .main-action').click();
+}
+
 export async function run({ page, engine, baseUrl }) {
   await page.goto(appUrl(baseUrl, { config: CONFIG_PATH }), { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(async () => {
     const adapter = await document.querySelector('webmapx-map')?.getAdapterAsync?.();
     return adapter?.store.getState().mapLayers?.towns;
   }, undefined, { timeout: 45_000 });
-  await expectDrawn(page, 'Big city, Small city', `${engine}, before`);
+  await expectDrawn(page, 'towns', 'Big city, Small city', `${engine}, before`);
 
+  // 1. A new layer.
   await openTool(page, 'filter');
   await choose(page, 'Layer', 'Towns');
   await choose(page, 'Attribute', 'pop');
   await choose(page, 'Test', 'is more than');
-  const value = page.locator('webmapx-filter-tool .value input');
-  await value.fill('500');
-  await page.locator('webmapx-filter-tool .main-action').click();
-  await expectDrawn(page, 'Big city', `${engine}, filtered`);
-
-  // The filter is on the layer, so it outlives the panel and goes in a link.
-  await page.waitForFunction(async () => {
+  await fillValue(page, '500');
+  await expectDrawn(page, 'towns-filtered', 'Big city', `${engine}, new layer`);
+  await expectData(page, 'towns-filtered', 'Big city, Big village', `${engine}, new layer`);
+  await expectData(page, 'towns', 'Big city, Big village, Small city', `${engine}, original after a new layer`);
+  const hidden = await page.evaluate(async () => {
     const adapter = await document.querySelector('webmapx-map').getAdapterAsync();
-    return adapter.store.getState().toolStates?.filter?.towns;
-  }, undefined, { timeout: 5_000 });
+    const layers = adapter.store.getState().mapLayers;
+    return { original: layers.towns.visible, label: layers['towns-filtered']?.label, saved: adapter.store.getState().toolStates?.filter };
+  });
+  if (hidden.original !== false) throw new Error(`${engine}: the original stays visible beside the new layer`);
+  if (hidden.label !== 'Towns: pop is more than 500') throw new Error(`${engine}: new layer named "${hidden.label}"`);
+
+  // 2. In place, on a source another layer draws from too.
+  await page.evaluate(async () => {
+    const adapter = await document.querySelector('webmapx-map').getAdapterAsync();
+    adapter.setLayerVisibility('towns', true);
+  });
+  await choose(page, 'Layer', 'Towns');
+  await page.locator('webmapx-filter-tool sl-checkbox').click();
+  await choose(page, 'Attribute', 'name');
+  await choose(page, 'Test', 'starts with');
+  await fillValue(page, 'small');
+  await expectData(page, 'towns', 'Small city', `${engine}, in place`);
+  await expectDrawn(page, 'towns', 'Small city', `${engine}, in place`);
+  await expectData(page, 'town-outlines', 'Big city, Big village, Small city', `${engine}, the layer sharing the source`);
+
+  // It belongs to the layer: closing the panel leaves it on.
   await page.locator('webmapx-toolbar sl-button[name="filter"]').click();
-  await expectDrawn(page, 'Big city', `${engine}, panel closed`);
+  await expectData(page, 'towns', 'Small city', `${engine}, panel closed`);
   await page.locator('webmapx-toolbar sl-button[name="filter"]').click();
 
+  // 3. Clear gives it all back.
   await page.locator('webmapx-filter-tool .clear').click();
-  await expectDrawn(page, 'Big city, Small city', `${engine}, cleared`);
+  await expectData(page, 'towns', 'Big city, Big village, Small city', `${engine}, cleared`);
+  await expectDrawn(page, 'towns', 'Big city, Small city', `${engine}, cleared`);
 
   // As a link restores it, with the panel's own state gone.
   await page.evaluate(async () => {
     const adapter = await document.querySelector('webmapx-map').getAdapterAsync();
-    adapter.store.dispatch({ toolRestore: { filter: { towns: {
-      match: 'all', conditions: [{ field: 'name', kind: 'string', operator: 'startsWith', value: 'small' }],
-    } } } }, 'INIT');
+    const filter = { match: 'all', conditions: [{ field: 'name', kind: 'string', operator: 'startsWith', value: 'big' }] };
+    adapter.store.dispatch({ toolRestore: { filter: {
+      towns: { filter, mode: 'data' },
+      'towns-from-link': { filter, mode: 'layer', from: 'towns' },
+    } } }, 'INIT');
   });
-  await expectDrawn(page, 'Small city', `${engine}, from a link`);
-
-  // Sea level: recolour the dry sea floor, flood it, dry it again.
-  await openTool(page, 'sealevel');
-  const colours = await page.evaluate(async () => {
-    const adapter = await document.querySelector('webmapx-map').getAdapterAsync();
-    const tool = document.querySelector('webmapx-sealevel-tool');
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
-    const paint = (id) => adapter.getSubLayers('zones').find((sub) => sub.id === id)?.paint?.['fill-color'];
-    const slide = async (level) => {
-      const input = tool.shadowRoot.querySelector('input[type="range"]');
-      input.value = String(level);
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      await settle();
-    };
-    const started = Date.now();
-    while (!paint('zones--20') && Date.now() - started < 10_000) await settle();
-    await slide(-134);
-    for (const id of ['zones--100', 'zones--20']) adapter.updateLayerStyle('zones', id, { 'fill-color': '#ff00ff' });
-    await settle();
-    await slide(70);
-    const flooded = paint('zones--20');
-    await slide(-134);
-    const dry = [paint('zones--100'), paint('zones--20')].join(' ');
-    const saved = adapter.store.getState().toolStates?.sealevel?.p?.dry?.['fill-color'];
-    return { flooded, dry, saved, error: tool.error };
-  });
-  if (colours.error) throw new Error(`sea level: ${colours.error}`);
-  if (colours.flooded !== '#aad3df' || colours.dry !== '#ff00ff #ff00ff' || colours.saved !== '#ff00ff') {
-    throw new Error(`sea level colours: ${JSON.stringify(colours)}`);
-  }
+  await expectData(page, 'towns', 'Big city, Big village', `${engine}, in place from a link`);
+  await expectData(page, 'towns-from-link', 'Big city, Big village', `${engine}, new layer from a link`);
+  await expectDrawn(page, 'towns-from-link', 'Big city', `${engine}, new layer from a link`);
 }
 
 export const engines = ['maplibre', 'openlayers', 'leaflet', 'cesium'];

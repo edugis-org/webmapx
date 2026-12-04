@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-    carriesFilter, conditionExpression, fieldsOf, filterExpression, isComplete, operatorsFor, readFilter, replaceFilter,
+    carriesFilter, conditionExpression, fieldsOf, filterCollection, filterExpression, isComplete, layerSourceRefs, operatorsFor,
+    readAppliedFilter, readFilter, replaceFilter, sourceSharedWith,
     type FieldKind, type FilterCondition, type FilterOperator, type LayerFilter,
 } from '../src/utils/layer-filter';
 import { matchesFilter } from '../src/utils/maplibre-expression-evaluator';
@@ -108,4 +109,33 @@ test('a filter survives a permalink, and nonsense does not', () => {
     assert.deepEqual(readFilter(JSON.parse(JSON.stringify(FILTER))), FILTER);
     assert.equal(readFilter({ conditions: [{ field: 'a', kind: 'string', operator: 'drop', value: 'x' }] }), null);
     assert.equal(readFilter('x'), null);
+});
+
+test('a collection keeps only the features that pass', () => {
+    const fc: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: ['Egypt', 'Chad', 'egypt'].map((name) => ({
+        type: 'Feature', properties: { name }, geometry: { type: 'Point', coordinates: [0, 0] },
+    })) };
+    const filter: LayerFilter = { match: 'all', conditions: [{ field: 'name', kind: 'string', operator: '==', value: 'Egypt' }] };
+    assert.deepEqual(filterCollection(fc, filter).features.map((f) => f.properties?.name), ['Egypt', 'egypt']);
+    assert.equal(fc.features.length, 3, 'the input is left alone');
+});
+
+test('a source is shared only when another layer names it', () => {
+    const mapLayers = {
+        a: { sourceId: 'countries' },
+        b: { sourceId: 'countries' },
+        c: { sublayers: [{ source: 'countries' }] },
+    };
+    assert.deepEqual(layerSourceRefs('c', mapLayers.c), [{ key: 'countries', engineId: 'c:countries' }]);
+    assert.equal(sourceSharedWith('countries', 'a', mapLayers), true);
+    assert.equal(sourceSharedWith('countries', 'a', { a: mapLayers.a, c: mapLayers.c }), false, "a composite's source is its own");
+});
+
+test('an applied filter survives a permalink round trip, and a broken one is refused', () => {
+    const filter: LayerFilter = { match: 'any', conditions: [{ field: 'pop', kind: 'number', operator: '>', value: '5' }] };
+    const roundTrip = (v: unknown) => readAppliedFilter(JSON.parse(JSON.stringify(v)));
+    assert.deepEqual(roundTrip({ filter, mode: 'layer', from: 'countries' }), { filter, mode: 'layer', from: 'countries' });
+    assert.deepEqual(roundTrip({ filter, mode: 'data' }), { filter, mode: 'data' });
+    assert.equal(roundTrip({ filter, mode: 'layer' }), null, 'a new layer without its original cannot be rebuilt');
+    assert.equal(roundTrip({ mode: 'data' }), null);
 });
