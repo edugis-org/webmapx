@@ -134,6 +134,7 @@ const BUILT_IN_TOOLS: readonly ToolRegistryEntry[] = [
     { id: 'toolbox', tag: 'webmapx-toolbox-tool', placement: 'toolbar', label: 'Toolbox', icon: 'grid', bundled: true, container: true },
     { id: 'menu', tag: 'webmapx-menu-tool', placement: 'toolbar', label: 'Tools', icon: 'list', bundled: true, container: true },
     { id: 'buffer', tag: 'webmapx-buffer-tool', placement: 'toolbar', label: 'Buffer', description: 'Create a buffer zone around the features of a layer', icon: { src: bufferIconUrl } },
+    { id: 'filter', tag: 'webmapx-filter-tool', placement: 'toolbar', label: 'Filter', description: 'Show only the features that meet your conditions', icon: 'funnel' },
     { id: 'geoprocessing', tag: 'webmapx-geoprocessing-tool', placement: 'toolbar', label: 'Analysis', description: 'Combine, select or reshape map layers', icon: 'intersect' },
     { id: 'data-analyzer', tag: 'webmapx-data-analyzer-tool', placement: 'toolbar', label: 'Data analyzer', description: 'Discover patterns in a layer’s data', icon: 'bar-chart-line' },
     { id: 'stories', tag: 'webmapx-stories-tool', placement: 'toolbar', label: 'Stories', description: 'Follow a guided tour through the map', icon: 'book' },
