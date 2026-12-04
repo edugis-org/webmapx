@@ -112,16 +112,18 @@ export function runSpatialOp(
  * Inspect a binary GIS file in the worker. Returns available layer names and
  * a sessionKey to use for subsequent convertFileLayer / closeFile calls.
  * The file is kept open in the worker until closeFile is called.
+ *
+ * Takes the Blob/File, not its bytes: posting a File copies nothing, and the
+ * worker reads only the parts GDAL needs, so a file larger than memory opens.
  */
-export function runInspectFile(data: ArrayBuffer, filename: string): Promise<{ sessionKey: string; layers: GpkgLayerInfo[] }> {
+export function runInspectFile(file: Blob, filename: string): Promise<{ sessionKey: string; layers: GpkgLayerInfo[] }> {
     const opId = `sop-${++opCounter}`;
 
     return new Promise((resolve, reject) => {
         pending.set(opId, { resolve, reject });
         try {
             getWorker().postMessage(
-                { opId, operation: { op: 'inspectFile', data, filename } } satisfies SpatialRequest,
-                [data],
+                { opId, operation: { op: 'inspectFile', file, filename } } satisfies SpatialRequest,
             );
         } catch (err) {
             pending.delete(opId);
