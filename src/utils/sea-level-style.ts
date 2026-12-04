@@ -61,6 +61,56 @@ export function roleColor(role: ClassRole, options: SeaLevelStyleOptions): strin
     return role === 'sea' ? options.water : role === 'dry' ? options.land : TRANSPARENT;
 }
 
+/** The paint a viewer gave a role in the legend, over the tool's own. */
+export type RolePaint = Partial<Record<ClassRole, Record<string, unknown>>>;
+
+/** What a fill paint key is when nothing sets it, for undoing another role's paint. */
+const FILL_DEFAULTS: Readonly<Record<string, unknown>> = { 'fill-opacity': 1, 'fill-antialias': false };
+
+/**
+ * The paint a class needs to look like `role`: the role's own, and the default
+ * of every key some other role was given, so a class leaving a half-transparent
+ * role does not stay half transparent.
+ */
+export function rolePaint(role: ClassRole, options: SeaLevelStyleOptions, edits: RolePaint): Record<string, unknown> {
+    const paint: Record<string, unknown> = {};
+    for (const edit of Object.values(edits)) {
+        for (const key of Object.keys(edit ?? {})) if (key in FILL_DEFAULTS) paint[key] = FILL_DEFAULTS[key];
+    }
+    return { ...paint, 'fill-color': roleColor(role, options), ...edits[role] };
+}
+
+/**
+ * What the viewer changed: any paint that differs from what that same class
+ * had when last seen. One recoloured class speaks for its whole role, which is
+ * how the legend shows them.
+ *
+ * Compared per class, not with the role's colour: the legend recolours the
+ * classes of a role one after another, and halfway through, the ones it has
+ * not reached yet would read as edits back to the old colour.
+ */
+export function editsFrom(
+    drawn: ReadonlyMap<number, Record<string, unknown>>,
+    seen: ReadonlyMap<number, Record<string, unknown>>,
+    roles: ReadonlyMap<number, ClassRole>,
+    edits: RolePaint,
+): RolePaint {
+    const next: RolePaint = { ...edits };
+    for (const [level, role] of roles) {
+        const now = drawn.get(level);
+        const before = seen.get(level);
+        if (!now || !before) continue;
+        for (const key of ['fill-color', 'fill-opacity']) {
+            const have = now[key] ?? FILL_DEFAULTS[key];
+            const had = before[key] ?? FILL_DEFAULTS[key];
+            if (have !== undefined && JSON.stringify(have) !== JSON.stringify(had)) {
+                next[role] = { ...next[role], [key]: have };
+            }
+        }
+    }
+    return next;
+}
+
 /** Colour of the class whose polygons flood at `classLevel`, at sea level `level`. */
 export function classColor(classLevel: number, level: number, options: SeaLevelStyleOptions): string {
     return roleColor(classRole(classLevel, level, options.today), options);
