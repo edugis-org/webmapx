@@ -239,7 +239,7 @@
       width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 3px;
       padding: 0.25rem 0.4rem; font-size: 0.8rem; font-family: inherit;
     }
-    .prop-row input[type=checkbox] { width: auto; cursor: pointer; margin-top: 2px; }
+    .prop-row input[type=checkbox] { width: auto; align-self: flex-start; margin-left: 0; cursor: pointer; margin-top: 2px; }
     .prop-row textarea { font-family: monospace; resize: vertical; min-height: 60px; }
     .prop-row textarea.json-invalid { border-color: #c00; }
     .prop-popup-footer { margin-top: 0.5rem; display: flex; justify-content: flex-end; gap: 0.4rem; }
@@ -1484,6 +1484,8 @@
     function toolbarPropsObject(toolbarCfg) {
       const obj = {};
       for (const k of TOOLBAR_OWN_PROPS) if (toolbarCfg[k] !== undefined) obj[k] = toolbarCfg[k];
+      // Always offered, so every toolbar has a ✎ even when its config sets nothing else.
+      obj.labels = toolbarCfg.labels === true;
       const panel = toolbarCfg.panel ?? {};
       for (const k of TOOLBAR_PANEL_PROPS) {
         const pk = 'panel.' + k;
@@ -3379,6 +3381,14 @@
       saveOverrides(ov);
     }
 
+    // A toolbar's own setting (position, labels, …), stored where the ✎ popup stores it.
+    function setToolbarSetting(toolbarKey, key, value) {
+      const ov = getSaved();
+      const settingsKey = `toolbar-settings:${toolbarKey}`;
+      ov[settingsKey] = { ...(ov[settingsKey] ?? {}), [key]: value };
+      saveOverrides(ov);
+    }
+
     function buildStyleUI(config) {
       const merged = applyOverrides(config, getSaved());
       document.getElementById('style-ui-style').value = merged.ui?.style ?? '';
@@ -3407,7 +3417,8 @@
         labelsBox.type = 'checkbox';
         labelsBox.checked = toolbar.labels === true;
         labelsBox.addEventListener('change', () => {
-          setToolbarStyle(toolbarKey, { labels: labelsBox.checked });
+          // Same override as the toolbar's ✎ popup on the Tools tab, so the two never disagree.
+          setToolbarSetting(toolbarKey, 'labels', labelsBox.checked);
           scheduleStylePreview();
         });
         labelsRow.append(labelsBox, ' Show names beside the icons (labels)');
@@ -3903,6 +3914,10 @@
             if (k.startsWith('panel.')) {
               if (!toolbar.panel) toolbar.panel = {};
               toolbar.panel[k.slice(6)] = v;
+            } else if (k === 'labels') {
+              // Off is the default: leave the key out rather than writing labels: false.
+              if (v === true) toolbar.labels = true;
+              else delete toolbar.labels;
             } else {
               toolbar[k] = v;
             }
@@ -4144,8 +4159,12 @@
       for (const [toolbarKey, styled] of Object.entries(styleToolbars ?? {})) {
         const toolbar = tools[toolbarKey];
         if (!toolbar || !Array.isArray(toolbar.items)) continue;
-        if (styled.labels === true) toolbar.labels = true;
-        else if (styled.labels === false) delete toolbar.labels;
+        // Older sessions stored labels here; the toolbar setting wins when both exist.
+        const labelsSetting = overrides[`toolbar-settings:${toolbarKey}`]?.labels;
+        if (labelsSetting === undefined) {
+          if (styled.labels === true) toolbar.labels = true;
+          else if (styled.labels === false) delete toolbar.labels;
+        }
         for (const [itemId, color] of Object.entries(styled.colors ?? {})) {
           const item = toolbar.items.find(i => (i.id ?? i.type) === itemId);
           if (!item) continue;
