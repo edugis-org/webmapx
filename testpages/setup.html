@@ -239,7 +239,7 @@
       width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 3px;
       padding: 0.25rem 0.4rem; font-size: 0.8rem; font-family: inherit;
     }
-    .prop-row input[type=checkbox] { width: auto; cursor: pointer; margin-top: 2px; }
+    .prop-row input[type=checkbox] { width: auto; align-self: flex-start; margin-left: 0; cursor: pointer; margin-top: 2px; }
     .prop-row textarea { font-family: monospace; resize: vertical; min-height: 60px; }
     .prop-row textarea.json-invalid { border-color: #c00; }
     .prop-popup-footer { margin-top: 0.5rem; display: flex; justify-content: flex-end; gap: 0.4rem; }
@@ -527,6 +527,8 @@
     #ui .info-btn::before { width: 16px; height: 16px; }
     #ui .v2-tool-icon { width: 16px; height: 16px; }
     .toolbox-section { margin-top: 2px; margin-bottom: 6px; }
+    .toolbox-head { display: flex; align-items: center; gap: 6px; margin: 0 0 0.3rem; }
+    .toolbox-head h4 { flex: 1; margin: 0; }
     /* The edit button draws a pencil icon instead of its text glyph */
     .info-btn { font-size: 0 !important; }
     .info-btn::before {
@@ -1191,6 +1193,13 @@
         .map(([k]) => k);
     }
 
+    /** What the page calls a toolbar: lettered by position, on every tab, so
+     *  "Toolbar B" on the UI tab is "Toolbar B" on the Style tab. The config
+     *  key (mainToolbar, legendToolbar, …) is kept as a tooltip. */
+    function toolbarName(index) {
+      return `Toolbar ${String.fromCharCode(65 + index)}`;
+    }
+
     let baseConfig = null;
 
     // Overrides are in-memory only — cleared on reload so config defaults are always fresh.
@@ -1487,6 +1496,8 @@
     function toolbarPropsObject(toolbarCfg) {
       const obj = {};
       for (const k of TOOLBAR_OWN_PROPS) if (toolbarCfg[k] !== undefined) obj[k] = toolbarCfg[k];
+      // Always offered, so every toolbar has a ✎ even when its config sets nothing else.
+      obj.labels = toolbarCfg.labels === true;
       const panel = toolbarCfg.panel ?? {};
       for (const k of TOOLBAR_PANEL_PROPS) {
         const pk = 'panel.' + k;
@@ -1568,6 +1579,8 @@
     // Only checked tools have a position in the saved toolbar, so only they can be dragged,
     // and only among each other (unchecked tools are listed alphabetically below them).
     function makeDraggable(label, orderKey) {
+      // Also read when the tool is ticked: see recordTickOrder.
+      label.dataset.orderKey = orderKey;
       const handle = document.createElement('span');
       handle.className = 'drag-handle';
       handle.textContent = '⠿';
@@ -1596,6 +1609,26 @@
         e.dataTransfer.setDragImage(label, 10, 10);
       });
       label.addEventListener('dragend', endReorder);
+    }
+
+    /**
+     * A tool ticked in a toolbar or a container goes to the end of the ticked
+     * tools, so they come in the order they were ticked. Without an order on
+     * record, newly ticked tools were appended in registry order (Catalog,
+     * Cartogram, 3D, Buffer, …), which reads as no order at all. Stored under
+     * the same key a drag writes, so the list, the preview and the saved
+     * config all follow it, and a later drag still overrides it.
+     */
+    function recordTickOrder(cb, ov) {
+      const label = cb.closest('label');
+      const orderKey = label?.dataset.orderKey;
+      const list = label?.parentElement;
+      if (!orderKey || !list) return;
+      const id = label.dataset.toolId;
+      const ticked = [...list.querySelectorAll(':scope > label')]
+        .filter(l => l !== label && l.querySelector(':scope > input[type=checkbox]')?.checked)
+        .map(l => l.dataset.toolId);
+      ov[orderKey] = [...ticked.filter(t => t !== id), id];
     }
 
     function applyStoredOrder(labels, orderKey) {
@@ -1852,7 +1885,7 @@
         const h2 = document.createElement('h2');
         const h2Label = document.createElement('span');
         // Lettered by position; the config key is kept as a tooltip.
-        h2Label.textContent = `Toolbar ${String.fromCharCode(65 + toolbarIndex)}`;
+        h2Label.textContent = toolbarName(toolbarIndex);
         h2Label.title = toolbarKey;
         h2.appendChild(h2Label);
         if (toolbar) {
@@ -1868,7 +1901,7 @@
             tbBtn.title = 'Edit toolbar settings';
             tbBtn.addEventListener('click', (e) => {
               e.preventDefault();
-              openPopup(tbBtn, toolbarKey === 'mainToolbar' ? 'Toolbar' : toolbarKey, tbProps, tbPropsKey);
+              openPopup(tbBtn, toolbarName(toolbarIndex), tbProps, tbPropsKey);
             });
             h2.appendChild(tbBtn);
           }
@@ -1927,11 +1960,16 @@
             const containerItem = inCfg ? item : null;
             const subSection = document.createElement('div');
             subSection.className = 'toolbox-section';
+            const subHead = document.createElement('div');
+            subHead.className = 'toolbox-head';
             const subH4 = document.createElement('h4');
             subH4.textContent = (containerItem?.title ?? containerItem?.label ?? tool.label) + ' contents';
-            subSection.appendChild(subH4);
+            subHead.appendChild(subH4);
+            subSection.appendChild(subHead);
             const subList = document.createElement('div');
             subList.className = 'tool-list';
+            // Its own All, for the tools inside this container only.
+            addColumnSelectAll(subList, subHead);
 
             // Build lookup for container sub-items
             const subInConfig = new Map();
@@ -1946,7 +1984,18 @@
             const subOrderKey = `order:${tool.id}:${toolbarKey}:${containerId}`;
             const subLabels = [];
 
-            for (const subTool of LEAF_TOOLBAR_TOOLS) {
+            // The contents in the config's own order first, as the toolbar above does —
+            // otherwise the list showed registry order while the preview and the saved
+            // config kept the config's, so the list was not the order you got.
+            const subConfigOrderedIds = (containerItem?.items ?? [])
+              .map(sub => LEAF_TOOLBAR_TOOLS.find(t => t.id === (sub.id ?? sub.type) || t.id === sub.type)?.id)
+              .filter((id, i, all) => id && all.indexOf(id) === i);
+            const orderedSubTools = [
+              ...subConfigOrderedIds.map(id => LEAF_TOOLBAR_TOOLS.find(t => t.id === id)),
+              ...LEAF_TOOLBAR_TOOLS.filter(t => !subConfigOrderedIds.includes(t.id)),
+            ];
+
+            for (const subTool of orderedSubTools) {
               const subKey = `${tool.id}:${toolbarKey}:${containerId}:${subTool.id}`;
               const subPropsKey = `${subKey}:props`;
               const subItem = subInConfig.get(subTool.id);
@@ -2041,6 +2090,7 @@
         cb.addEventListener('change', () => {
           const ov = getSaved();
           ov[cb.dataset.key] = cb.checked;
+          if (cb.checked) recordTickOrder(cb, ov);
           saveOverrides(ov);
           // Rebuild UI for toolbar tools: a toggled tool moves between the checked and
           // unchecked groups, and a container's sub-section appears/disappears
@@ -3341,6 +3391,14 @@
       saveOverrides(ov);
     }
 
+    // A toolbar's own setting (position, labels, …), stored where the ✎ popup stores it.
+    function setToolbarSetting(toolbarKey, key, value) {
+      const ov = getSaved();
+      const settingsKey = `toolbar-settings:${toolbarKey}`;
+      ov[settingsKey] = { ...(ov[settingsKey] ?? {}), [key]: value };
+      saveOverrides(ov);
+    }
+
     function buildStyleUI(config) {
       const merged = applyOverrides(config, getSaved());
       document.getElementById('style-ui-style').value = merged.ui?.style ?? '';
@@ -3350,7 +3408,7 @@
 
       const host = document.getElementById('style-toolbars');
       host.replaceChildren();
-      for (const toolbarKey of getToolbarKeys(merged)) {
+      for (const [toolbarIndex, toolbarKey] of getToolbarKeys(merged).entries()) {
         const toolbar = merged.tools[toolbarKey];
         if (!toolbar || toolbar.enabled === false) continue;
         const items = (toolbar.items ?? []).filter(i => i.enabled !== false && i.type !== 'spacer');
@@ -3359,7 +3417,8 @@
         const section = document.createElement('div');
         section.className = 'style-toolbar';
         const h3 = document.createElement('h3');
-        h3.textContent = `${toolbarKey} (${toolbar.position ?? 'top-left'})`;
+        h3.textContent = `${toolbarName(toolbarIndex)} (${toolbar.position ?? 'top-left'})`;
+        h3.title = toolbarKey;
         section.appendChild(h3);
 
         const labelsRow = document.createElement('label');
@@ -3368,7 +3427,8 @@
         labelsBox.type = 'checkbox';
         labelsBox.checked = toolbar.labels === true;
         labelsBox.addEventListener('change', () => {
-          setToolbarStyle(toolbarKey, { labels: labelsBox.checked });
+          // Same override as the toolbar's ✎ popup on the Tools tab, so the two never disagree.
+          setToolbarSetting(toolbarKey, 'labels', labelsBox.checked);
           scheduleStylePreview();
         });
         labelsRow.append(labelsBox, ' Show names beside the icons (labels)');
@@ -3826,6 +3886,26 @@
     // to the toolbar-embedded element — everything else must land at `tools.<id>`.
     const DUAL_MODE_TOOL_IDS = new Set(['search', 'sealevel']);
 
+    /** The first catalog tree in a config's tools, at any depth of toolbars and containers. */
+    function findCatalogTree(tools) {
+      if (!tools || typeof tools !== 'object') return null;
+      if (Array.isArray(tools.layerTree?.tree)) return tools.layerTree.tree;
+      const search = (items) => {
+        for (const item of items ?? []) {
+          if (!item || typeof item !== 'object') continue;
+          if (item.type === 'layerTree' && Array.isArray(item.tree)) return item.tree;
+          const nested = Array.isArray(item.items) ? search(item.items) : null;
+          if (nested) return nested;
+        }
+        return null;
+      };
+      for (const entry of Object.values(tools)) {
+        const found = entry && typeof entry === 'object' ? search(entry.items) : null;
+        if (found) return found;
+      }
+      return null;
+    }
+
     function applyOverrides(config, overrides) {
       const result = JSON.parse(JSON.stringify(config));
       if (!result.tools) result.tools = {};
@@ -3844,6 +3924,10 @@
             if (k.startsWith('panel.')) {
               if (!toolbar.panel) toolbar.panel = {};
               toolbar.panel[k.slice(6)] = v;
+            } else if (k === 'labels') {
+              // Off is the default: leave the key out rather than writing labels: false.
+              if (v === true) toolbar.labels = true;
+              else delete toolbar.labels;
             } else {
               toolbar[k] = v;
             }
@@ -3943,6 +4027,25 @@
             item.items = applyToolOrder(item.items, subOrder, LEAF_TOOLBAR_TOOLS);
           }
         }
+      }
+
+      // A catalog's contents live in its own item's `tree`, and a catalog ticked
+      // here is written as just { type, id, enabled }. Moving the catalog into
+      // Tools (or a toolbox) and unticking the toolbar's own catalog therefore
+      // threw the tree away, and the catalog opened empty. Every catalog without
+      // a tree gets the one the loaded config had.
+      const sourceTree = findCatalogTree(config.tools);
+      if (sourceTree) {
+        const giveTree = (items) => {
+          for (const item of items ?? []) {
+            if (!item || typeof item !== 'object') continue;
+            if (item.type === 'layerTree' && !Array.isArray(item.tree)) {
+              item.tree = JSON.parse(JSON.stringify(sourceTree));
+            }
+            if (Array.isArray(item.items)) giveTree(item.items);
+          }
+        };
+        for (const toolbarKey of getToolbarKeys(result)) giveTree(tools[toolbarKey]?.items);
       }
 
       // Standalone tools: update enabled or add if missing, apply prop overrides
@@ -4066,8 +4169,12 @@
       for (const [toolbarKey, styled] of Object.entries(styleToolbars ?? {})) {
         const toolbar = tools[toolbarKey];
         if (!toolbar || !Array.isArray(toolbar.items)) continue;
-        if (styled.labels === true) toolbar.labels = true;
-        else if (styled.labels === false) delete toolbar.labels;
+        // Older sessions stored labels here; the toolbar setting wins when both exist.
+        const labelsSetting = overrides[`toolbar-settings:${toolbarKey}`]?.labels;
+        if (labelsSetting === undefined) {
+          if (styled.labels === true) toolbar.labels = true;
+          else if (styled.labels === false) delete toolbar.labels;
+        }
         for (const [itemId, color] of Object.entries(styled.colors ?? {})) {
           const item = toolbar.items.find(i => (i.id ?? i.type) === itemId);
           if (!item) continue;
@@ -4093,18 +4200,40 @@
     }
 
     // One "select all" per card: toggles only the tools in that card.
-    function addColumnSelectAll(card, header) {
+    /**
+     * Tools ticked all at once go after the ones already ticked, in list order,
+     * per list (a toolbar and each container keep their own order). Recorded
+     * like a single tick (recordTickOrder), so the list and the saved config
+     * agree on where the new tools went.
+     */
+    function recordBulkTickOrder(scope, ov) {
+      const byKey = new Map();
+      for (const label of scope.querySelectorAll('label[data-order-key]')) {
+        const key = label.dataset.orderKey;
+        if (!byKey.has(key)) byKey.set(key, { before: [], added: [] });
+        const ticked = label.querySelector(':scope > input[type=checkbox]')?.checked;
+        byKey.get(key)[ticked ? 'before' : 'added'].push(label.dataset.toolId);
+      }
+      for (const [key, { before, added }] of byKey) {
+        if (added.length) ov[key] = [...before, ...added];
+      }
+    }
+
+    /** An All box in `header` for the checkboxes inside `scope`: a toolbar column, or one container's list. */
+    function addColumnSelectAll(scope, header) {
       const label = document.createElement('label');
       label.className = 'v2-col-select';
       const box = document.createElement('input');
       box.type = 'checkbox';
       box.className = 'col-select-all';
       box.title = 'Select / deselect all in this list';
+      box.selectAllScope = scope;
       label.append(box, ' All');
       header.appendChild(label);
       box.addEventListener('change', () => {
         const ov = getSaved();
-        card.querySelectorAll('input[type=checkbox]:not(.col-select-all)').forEach(cb => {
+        if (box.checked) recordBulkTickOrder(scope, ov);
+        scope.querySelectorAll('input[type=checkbox]:not(.col-select-all)').forEach(cb => {
           cb.checked = box.checked;
           ov[cb.dataset.key] = box.checked;
         });
@@ -4116,7 +4245,7 @@
 
     function updateColumnSelectAll() {
       document.querySelectorAll('#ui .col-select-all').forEach(box => {
-        const card = box.closest('.v2-tool-card');
+        const card = box.selectAllScope ?? box.closest('.v2-tool-card');
         const boxes = [...card.querySelectorAll('input[type=checkbox]:not(.col-select-all)')];
         box.checked = boxes.length > 0 && boxes.every(b => b.checked);
         box.indeterminate = !box.checked && boxes.some(b => b.checked);
@@ -4136,6 +4265,7 @@
     document.getElementById('select-all').addEventListener('change', (e) => {
       const checked = e.target.checked;
       const ov = getSaved();
+      if (checked) recordBulkTickOrder(document.getElementById('ui'), ov);
       allCheckboxes().forEach(cb => {
         cb.checked = checked;
         ov[cb.dataset.key] = checked;

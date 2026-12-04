@@ -26,7 +26,8 @@ export class WebmapxToolbar extends LitElement {
       border: var(--webmapx-surface-border, 1px solid var(--color-border-light, #e2e7ec));
       border-radius: var(--webmapx-toolbar-radius, var(--webmapx-surface-radius, 6px));
       height: fit-content;
-      align-self: stretch;
+      /* Set by the control group: a ::slotted rule there loses to this :host. */
+      align-self: var(--webmapx-toolbar-align-self, stretch);
       width: fit-content;
       padding: var(--webmapx-toolbar-padding, 0);
       gap: var(--webmapx-toolbar-gap, 0);
@@ -66,6 +67,15 @@ export class WebmapxToolbar extends LitElement {
       box-shadow: none;
     }
 
+    /* The same dividers between buttons in a row: on the trailing edge. */
+    :host([orientation="horizontal"]) ::slotted(sl-button) {
+      box-shadow: inset -1px 0 0 var(--webmapx-toolbar-separator-color, transparent);
+    }
+
+    :host([orientation="horizontal"]) ::slotted(sl-button[data-toolbar-last="true"]) {
+      box-shadow: none;
+    }
+
     :host([orientation="horizontal"]) {
       flex-direction: row;
       max-width: var(--webmapx-toolbar-max-width, 100%);
@@ -84,6 +94,13 @@ export class WebmapxToolbar extends LitElement {
       flex: none;
       width: auto;
       min-width: var(--webmapx-toolbar-labelled-min-width, 9rem);
+    }
+
+    /* Horizontal and labelled: the name goes under the icon, so a button is
+       as tall as both and only as wide as its name. */
+    :host([labels][orientation="horizontal"]) ::slotted(sl-button) {
+      height: auto;
+      min-width: var(--webmapx-toolbar-labelled-min-width-horizontal, 4.5rem);
     }
   `;
 
