@@ -50,8 +50,8 @@ import { WebmapxModalTool } from './webmapx-modal-tool';
 import { controlSurfaceStyles } from './internal/control-surface-styles';
 import { STEP_BACK_ICON, STEP_FORWARD_ICON, PLAY_ICON, PAUSE_ICON, StepRepeater, renderStepButton } from './step-button';
 import {
-    ROLE_TITLES, classRole, classSubLayerId, classSubLayers, defaultZoneLevels, roleColor,
-    type ClassRole, type SeaLevelStyleOptions,
+    ROLE_TITLES, classRole, classSubLayerId, classSubLayers, defaultZoneLevels, editsFrom, roleColor, rolePaint,
+    type ClassRole, type RolePaint, type SeaLevelStyleOptions,
 } from '../utils/sea-level-style';
 import { curveSpan, parseSeaLevelCurve, seaLevelAt, type SeaLevelCurve } from '../utils/sea-level-curve';
 import { sanitizeAbstractHtml } from '../utils/sanitize-html';
@@ -202,6 +202,10 @@ export class WebmapxSealevelTool extends WebmapxModalTool {
 
     /** The role each class sublayer shows now, so a move writes only what flips. */
     private readonly appliedRoles = new Map<number, ClassRole>();
+    /** What the viewer changed in the legend, per role; a class takes it on with the role. */
+    @state() private edits: RolePaint = {};
+    /** Each class's paint as last written or read, to tell the viewer's changes from the tool's. */
+    private seenPaint = new Map<number, Record<string, unknown>>();
     private frame: number | null = null;
     private lastFrameAt = 0;
     /** See the deeptime tool: activation can arrive before the map has. */
@@ -420,22 +424,64 @@ export class WebmapxSealevelTool extends WebmapxModalTool {
         const byId = new Map(sublayers.map((sub) => [sub.id, sub]));
         this.appliedRoles.clear();
         if (levels.every((v) => byId.has(classSubLayerId(this.layer, v)))) {
+            // The title says which role a class plays even after the viewer
+            // recoloured it, which its colour no longer does.
             const roles: ClassRole[] = ['sea', 'dry', 'today'];
             for (const v of levels) {
-                const color = (byId.get(classSubLayerId(this.layer, v))?.paint as Record<string, unknown> | undefined)?.['fill-color'];
-                const role = roles.find((r) => roleColor(r, this.styleOptions) === color);
-                if (role) this.appliedRoles.set(v, role);
+                const sub = byId.get(classSubLayerId(this.layer, v));
+                const title = (sub?.metadata as Record<string, unknown> | undefined)?.title;
+                const color = (sub?.paint as Record<string, unknown> | undefined)?.['fill-color'];
+                const role = roles.find((r) => ROLE_TITLES[r] === title)
+                    ?? roles.find((r) => roleColor(r, this.styleOptions) === color);
+                if (!role) continue;
+                this.appliedRoles.set(v, role);
+                // Recoloured while the tool was not looking: still an edit.
+                if (!this.seenPaint.has(v)) this.seenPaint.set(v, rolePaint(role, this.styleOptions, this.edits));
             }
+            this.collectEdits();
             return true;
         }
         // The first sublayer carries the source; its own styling is replaced.
         const { id: _id, filter: _filter, paint: _paint, layout: _layout, type: _type, ...base } = sublayers[0];
         const level = this.roundedLevel();
-        if (!(await adapter.setSubLayers(this.layer, classSubLayers(this.layer, base, levels, level, this.styleOptions)))) {
+        const classes = classSubLayers(this.layer, base, levels, level, this.styleOptions).map((sub, i) => ({
+            ...sub,
+            paint: { ...(sub.paint as Record<string, unknown>), ...rolePaint(classRole(levels[i], level, this.today), this.styleOptions, this.edits) },
+        }));
+        if (!(await adapter.setSubLayers(this.layer, classes))) {
             return false;
         }
         for (const v of levels) this.appliedRoles.set(v, classRole(v, level, this.today));
+        this.seenPaint = this.drawnPaint();
         return true;
+    }
+
+    /**
+     * Takes over what the viewer changed in the legend since the last write.
+     * Read before every move, so a class that changes role is drawn the way
+     * the viewer made that role look, not in the tool's default.
+     */
+    private collectEdits(): void {
+        const drawn = this.drawnPaint();
+        const next = editsFrom(drawn, this.seenPaint, this.appliedRoles, this.edits);
+        this.seenPaint = drawn;
+        if (JSON.stringify(next) !== JSON.stringify(this.edits)) this.edits = next;
+    }
+
+    private drawnPaint(): Map<number, Record<string, unknown>> {
+        const byId = new Map((this.adapter?.getSubLayers(this.layer) ?? []).map((sub) => [sub.id, sub]));
+        const drawn = new Map<number, Record<string, unknown>>();
+        for (const v of this.classLevels) {
+            const paint = byId.get(classSubLayerId(this.layer, v))?.paint;
+            if (paint) drawn.set(v, paint as Record<string, unknown>);
+        }
+        return drawn;
+    }
+
+    /** A role's colour as it is drawn now: the viewer's, or the tool's own. */
+    private shownColor(role: ClassRole): string {
+        const color = this.edits[role]?.['fill-color'];
+        return typeof color === 'string' ? color : roleColor(role, this.styleOptions);
     }
 
     private roundedLevel(): number {
@@ -446,6 +492,14 @@ export class WebmapxSealevelTool extends WebmapxModalTool {
         return Math.min(Math.max(level, this.min), this.max);
     }
 
+    private publishState(): void {
+        this.publishToolState({
+            lv: this.roundedLevel(),
+            ...(Object.keys(this.edits).length > 0 ? { p: this.edits } : {}),
+            ...(this.mode === 'time' && this.ageKa !== null ? { m: 'time', a: Math.round(this.ageKa * 10) / 10 } : {}),
+        });
+    }
+
     /**
      * Recolours and retitles the classes whose role differs at the level on
      * the slider. The title is what the legend labels the class by, so the
@@ -454,18 +508,22 @@ export class WebmapxSealevelTool extends WebmapxModalTool {
     private apply(): void {
         if (!this.adapter || !this.started) return;
         const level = this.roundedLevel();
-        this.publishToolState({
-            lv: level,
-            ...(this.mode === 'time' && this.ageKa !== null ? { m: 'time', a: Math.round(this.ageKa * 10) / 10 } : {}),
-        });
-        for (const v of this.classLevels) {
-            const role = classRole(v, level, this.today);
-            if (this.appliedRoles.get(v) === role) continue;
-            const id = classSubLayerId(this.layer, v);
-            if (this.adapter.updateLayerStyle(this.layer, id, { 'fill-color': roleColor(role, this.styleOptions) })) {
-                this.adapter.setSubLayerMetadata(this.layer, id, { title: ROLE_TITLES[role] });
-                this.appliedRoles.set(v, role);
+        this.collectEdits();
+        this.publishState();
+        this.applying = true;
+        try {
+            for (const v of this.classLevels) {
+                const role = classRole(v, level, this.today);
+                if (this.appliedRoles.get(v) === role) continue;
+                const id = classSubLayerId(this.layer, v);
+                if (this.adapter.updateLayerStyle(this.layer, id, rolePaint(role, this.styleOptions, this.edits))) {
+                    this.adapter.setSubLayerMetadata(this.layer, id, { title: ROLE_TITLES[role] });
+                    this.appliedRoles.set(v, role);
+                }
             }
+        } finally {
+            this.applying = false;
+            this.seenPaint = this.drawnPaint();
         }
     }
 
@@ -510,6 +568,22 @@ export class WebmapxSealevelTool extends WebmapxModalTool {
         this.apply();
     }
 
+    /** The store's entry for the layer as last looked at, so only its own changes are followed. */
+    private seenLayer: unknown = null;
+    private applying = false;
+
+    /**
+     * A colour picked in the legend, while the slider stands still: it goes
+     * into the panel's own key and the permalink right away. Skipped during
+     * the tool's own writes, which the classes are halfway through.
+     */
+    private followLegend(): void {
+        if (this.applying || this.appliedRoles.size === 0) return;
+        const before = this.edits;
+        this.collectEdits();
+        if (this.edits !== before) this.publishState();
+    }
+
     /** Whether the layer has been on the map since the state was last published. */
     private hadLayer = false;
 
@@ -520,9 +594,15 @@ export class WebmapxSealevelTool extends WebmapxModalTool {
     protected onStateChanged(state: IMapState): void {
         super.onStateChanged(state);
         if (this.layer in (state.mapLayers ?? {})) {
+            const entry = state.mapLayers[this.layer];
+            if (entry !== this.seenLayer) {
+                this.seenLayer = entry;
+                this.followLegend();
+            }
             this.hadLayer = true;
         } else if (this.hadLayer) {
             this.hadLayer = false;
+            this.seenLayer = null;
             this.publishToolState(null);
         }
     }
@@ -535,6 +615,7 @@ export class WebmapxSealevelTool extends WebmapxModalTool {
      */
     protected applyToolState(state: Record<string, unknown>): void {
         if (typeof state.lv === 'number' && Number.isFinite(state.lv)) this.level = state.lv;
+        if (state.p && typeof state.p === 'object') this.edits = cleanEdits(state.p as Record<string, unknown>);
         if (state.m === 'time' && typeof state.a === 'number' && Number.isFinite(state.a)) {
             this.mode = 'time';
             this.ageKa = state.a;
@@ -698,11 +779,25 @@ export class WebmapxSealevelTool extends WebmapxModalTool {
             ${this.error ? html`<div class="error">${this.error}</div>` : ''}
 
             <div class="legend">
-                <span><i style="background:${this.water}"></i>Sea</span>
-                ${level < this.today ? html`<span><i style="background:${this.land}"></i>Dry sea floor</span>` : ''}
+                <span><i style="background:${this.shownColor('sea')}"></i>Sea</span>
+                ${level < this.today ? html`<span><i style="background:${this.shownColor('dry')}"></i>Dry sea floor</span>` : ''}
             </div>
         `;
     }
+}
+
+/** Role paint out of a link: only the keys the tool itself ever writes there. */
+function cleanEdits(raw: Record<string, unknown>): RolePaint {
+    const edits: RolePaint = {};
+    for (const role of ['sea', 'dry', 'today'] as const) {
+        const paint = raw[role] as Record<string, unknown> | undefined;
+        const clean: Record<string, unknown> = {};
+        // Shown in a style attribute too, so a colour and nothing more.
+        if (typeof paint?.['fill-color'] === 'string' && /^[#\w\s(),.%/-]+$/.test(paint['fill-color'])) clean['fill-color'] = paint['fill-color'];
+        if (typeof paint?.['fill-opacity'] === 'number') clean['fill-opacity'] = paint['fill-opacity'];
+        if (Object.keys(clean).length > 0) edits[role] = clean;
+    }
+    return edits;
 }
 
 function signedMetres(v: number): string {

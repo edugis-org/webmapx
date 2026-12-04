@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { classColor, classSubLayers, defaultZoneLevels, TRANSPARENT } from '../src/utils/sea-level-style';
+import { classColor, classSubLayers, defaultZoneLevels, editsFrom, rolePaint, TRANSPARENT } from '../src/utils/sea-level-style';
 
 const OPTIONS = { attribute: 'flood_level', today: -1, water: '#aad3df', land: '#f2efe9' };
 
@@ -40,4 +40,34 @@ test('class sublayers cover every flood level between the listed ones', () => {
     assert.equal(subs[2].source, 'zones-source');
     assert.equal(subs[2]['source-layer'], 'zones');
     assert.deepEqual(subs[2].paint, { 'fill-color': '#aad3df', 'fill-antialias': false });
+});
+
+test('a colour the viewer gave a role comes back when a class takes that role again', () => {
+    const applied = new Map([[-60, 'dry'], [-5, 'dry'], [-100, 'sea']] as const);
+    const drawn = new Map([
+        [-60, { 'fill-color': '#ff0000' }],
+        [-5, { 'fill-color': '#ff0000', 'fill-opacity': 0.5 }],
+        [-100, { 'fill-color': '#aad3df' }],
+    ]);
+    const seen = new Map([
+        [-60, { 'fill-color': '#f2efe9' }],
+        [-5, { 'fill-color': '#f2efe9' }],
+        [-100, { 'fill-color': '#aad3df' }],
+    ]);
+    const edits = editsFrom(drawn, seen, applied, {});
+    assert.deepEqual(edits, { dry: { 'fill-color': '#ff0000', 'fill-opacity': 0.5 } });
+
+    // Flooded, the class is plain sea again; dried out, it is the viewer's red.
+    assert.deepEqual(rolePaint('sea', OPTIONS, edits), { 'fill-color': '#aad3df', 'fill-opacity': 1 });
+    assert.deepEqual(rolePaint('dry', OPTIONS, edits), { 'fill-color': '#ff0000', 'fill-opacity': 0.5 });
+});
+
+test('a recolouring halfway through the classes is not read as a change back', () => {
+    const roles = new Map([[-60, 'dry'], [-5, 'dry']] as const);
+    const old = new Map([[-60, { 'fill-color': '#f2efe9' }], [-5, { 'fill-color': '#f2efe9' }]]);
+    const half = new Map([[-60, { 'fill-color': '#ff0000' }], [-5, { 'fill-color': '#f2efe9' }]]);
+    const done = new Map([[-60, { 'fill-color': '#ff0000' }], [-5, { 'fill-color': '#ff0000' }]]);
+    const first = editsFrom(half, old, roles, {});
+    assert.deepEqual(editsFrom(done, half, roles, first), { dry: { 'fill-color': '#ff0000' } });
+    assert.deepEqual(editsFrom(half, half, roles, first), { dry: { 'fill-color': '#ff0000' } });
 });
