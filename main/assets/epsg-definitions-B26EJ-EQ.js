@@ -1,0 +1,1 @@
+import{It as e,Lt as t}from"./webmapx-shared-DSoG5QLS.js";export{e as EPSG_DEFS,t as REGIONAL_CRS};

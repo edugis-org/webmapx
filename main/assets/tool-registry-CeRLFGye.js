@@ -1,0 +1,1 @@
+import{Ai as e,Ni as t}from"./webmapx-shared-DSoG5QLS.js";export{e as STANDALONE_TAGS,t as TOOL_ELEMENT_TAGS};
