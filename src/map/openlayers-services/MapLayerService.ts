@@ -3,6 +3,7 @@
 import { ILayerService, LayerInsertOptions, type QueryLayerFeaturesOptions } from '../IMapInterfaces';
 import { normalizeRawSource } from '../layer-source-utils';
 import { archiveFileUrl, archiveProtocolOf } from '../archive-urls';
+import { isReprojectUrl } from '../reproject/reproject-url';
 import { normalizeCompositeLayer, findNormalizedSource, type NormalizedCompositeSpec } from '../composite-layer-utils';
 import type { AnyLayerConfig, StandardLayerConfig, CompositeStyleLayerConfig, SourceConfig, WMSSourceConfig, SubLayerSpec } from '../../config/types';
 import { MapStateStore } from '../../store/map-state-store';
@@ -846,6 +847,9 @@ export class MapLayerService implements ILayerService {
         // Raster layers
         if (style.type === 'raster' && sourceConfig.type === 'raster') {
             const archiveUrl = Array.isArray(sourceConfig.url) ? sourceConfig.url[0] : sourceConfig.url;
+            if (typeof archiveUrl === 'string' && isReprojectUrl(archiveUrl)) {
+                return this.createReprojectRasterLayer(layerId, archiveUrl, sourceConfig, style);
+            }
             if (archiveProtocolOf(archiveUrl)) {
                 return this.createArchiveRasterLayer(layerId, archiveUrl, sourceConfig, style);
             }
@@ -1097,6 +1101,21 @@ export class MapLayerService implements ILayerService {
             opacity: this.getLiteralNumberValue((style.paint as any)?.['raster-opacity'], 1),
         };
         const layer = archiveProtocolOf(url) === 'cog' ? createCogLayer(url, options) : createPmtilesRasterLayer(url, options);
+        this.bindDynamicRasterOpacity(layer as any, layerId, (style.paint as any)?.['raster-opacity']);
+        (layer as any).__layerId = layerId;
+        return layer;
+    }
+
+    /** `reproject://` raster tiles in another CRS; OpenLayers reprojects them itself. */
+    private async createReprojectRasterLayer(layerId: string, url: string, sourceConfig: SourceConfig & { type: 'raster' }, style: SubLayerSpec): Promise<BaseLayer> {
+        const { createReprojectLayer } = await import('./reproject-layer');
+        const layer = await createReprojectLayer(url, {
+            attribution: sourceConfig.attribution,
+            bounds: sourceConfig.bounds,
+            minZoom: style.minzoom,
+            maxZoom: style.maxzoom,
+            opacity: this.getLiteralNumberValue((style.paint as any)?.['raster-opacity'], 1),
+        });
         this.bindDynamicRasterOpacity(layer as any, layerId, (style.paint as any)?.['raster-opacity']);
         (layer as any).__layerId = layerId;
         return layer;

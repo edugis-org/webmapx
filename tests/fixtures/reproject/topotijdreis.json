@@ -1,0 +1,79 @@
+{
+  "version": 0,
+  "project": {
+    "id": "reproject-fixture",
+    "title": "reproject:// fixture — topotijdreis in EPSG:28992",
+    "language": "nl"
+  },
+  "map": {
+    "label": "Topotijdreis",
+    "center": [5.3, 52.2],
+    "zoom": 7,
+    "type": "openlayers"
+  },
+  "layerData": {
+    "sources": [
+      {
+        "id": "osm-source",
+        "type": "raster",
+        "tiles": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+        "tileSize": 256,
+        "maxzoom": 19,
+        "attribution": "&copy; OpenStreetMap contributors"
+      },
+      {
+        "id": "topotijdreis-1900-source",
+        "type": "raster",
+        "tiles": ["reproject://https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1900/MapServer/WMTS/tile/1.0.0/Historische_tijdreis_1900/default/default028mm/{z}/{y}/{x}#tms=tms/arcgis-rd-topotijdreis.json&maxlevel=11"],
+        "tileSize": 256,
+        "bounds": [3.027, 50.547, 7.378, 53.852],
+        "attribution": "Esri Nederland; Kadaster"
+      },
+      {
+        "id": "luchtfoto-2024-source",
+        "type": "raster",
+        "tiles": ["reproject://https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/HR_Luchtfoto_2024/MapServer/WMTS/tile/1.0.0/HR_Luchtfoto_2024/default/default028mm/{z}/{y}/{x}#tms=tms/arcgis-rd-dutch-scheme.json&maxlevel=15"],
+        "tileSize": 256,
+        "bounds": [3.214, 50.707, 7.379, 53.55],
+        "attribution": "Beeldmateriaal.nl"
+      }
+    ],
+    "layers": [
+      { "id": "osm", "type": "raster", "source": "osm-source", "singleGroup": "basemap", "title": "OpenStreetMap" },
+      { "id": "topotijdreis-1900", "type": "raster", "source": "topotijdreis-1900-source", "title": "Topotijdreis 1900" },
+      { "id": "luchtfoto-2024", "type": "raster", "source": "luchtfoto-2024-source", "title": "Luchtfoto 2024 (hoge resolutie)" }
+    ]
+  },
+  "state": {
+    "activeExclusiveLayers": { "basemap": "osm" },
+    "activeLayers": [
+      { "ref": "osm", "visible": true },
+      { "ref": "topotijdreis-1900", "visible": true }
+    ]
+  },
+  "tools": {
+    "mainToolbar": {
+      "type": "toolbar",
+      "enabled": true,
+      "position": "top-left",
+      "orientation": "vertical",
+      "panel": { "enabled": true, "label": "Tools", "position": "after" },
+      "items": [
+        {
+          "id": "layerTree",
+          "type": "layerTree",
+          "enabled": true,
+          "title": "Catalog",
+          "icon": "layers",
+          "tree": [
+            { "label": "Achtergrond", "selectionMode": "single", "selectionGroup": "basemap", "allowNone": false, "expanded": true,
+              "children": [{ "layerId": "osm" }] },
+            { "label": "Topotijdreis (EPSG:28992)", "expanded": true,
+              "children": [{ "layerId": "topotijdreis-1900" }, { "layerId": "luchtfoto-2024" }] }
+          ]
+        },
+        { "id": "layerOverview", "type": "layerOverview", "enabled": true, "title": "Legend", "icon": "card-list" }
+      ]
+    }
+  }
+}

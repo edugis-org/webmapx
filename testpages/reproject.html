@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <title>webmapx — reproject:// (topotijdreis, EPSG:28992)</title>
+  <style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #wrap { display: flex; height: 100%; }
+    #map { flex: 1; position: relative; }
+    #panel { width: 280px; padding: 12px; box-sizing: border-box; border-left: 1px solid #ddd; overflow: auto; }
+    #panel button { margin: 4px 4px 0 0; }
+    #count { font-size: 2em; font-variant-numeric: tabular-nums; }
+  </style>
+  <script type="module" src="../src/app.js"></script>
+</head>
+<body>
+  <div id="wrap">
+    <!-- The config is the test's own fixture, never public/config. -->
+    <webmapx-map id="map" adapter="openlayers" src="../tests/fixtures/reproject/topotijdreis.json"></webmapx-map>
+    <div id="panel">
+      <h2>reproject://</h2>
+      <p>Topotijdreis 1900 en luchtfoto 2024 in EPSG:28992, via de <code>reproject://</code>-bron van webmapx.</p>
+      <label><input type="checkbox" data-layer="topotijdreis-1900" checked> Topotijdreis 1900</label><br>
+      <label><input type="checkbox" data-layer="luchtfoto-2024"> Luchtfoto 2024</label>
+      <div>
+        <button data-goto="ams">Amsterdam</button>
+        <button data-goto="ca">Californië</button>
+      </div>
+      <h3>Tegel-requests naar ArcGIS</h3>
+      <div id="count">0</div>
+      <p><small>Resource Timing; "Ga naar" zet de teller op 0.</small></p>
+    </div>
+  </div>
+  <script type="module">
+    let count = 0;
+    const countEl = document.getElementById('count');
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (e.name.includes('/default028mm/')) countEl.textContent = String(++count);
+      }
+    }).observe({ type: 'resource' });
+
+    // A layer not in the start state is added on first use, as the catalog would.
+    for (const box of document.querySelectorAll('[data-layer]')) {
+      box.addEventListener('change', () => {
+        const map = document.getElementById('map');
+        const id = box.dataset.layer;
+        if (box.checked && !map.adapter?.hasLayer(id)) map.addLayerRequest({ layerId: id });
+        else map.adapter?.setLayerVisibility(id, box.checked);
+      });
+    }
+
+    const PLACES = { ams: { center: [4.9, 52.37], zoom: 14 }, ca: { center: [-119.4, 36.8], zoom: 12 } };
+    for (const btn of document.querySelectorAll('[data-goto]')) {
+      btn.addEventListener('click', () => {
+        const { center, zoom } = PLACES[btn.dataset.goto];
+        // Jump, not fly: a flight from Amsterdam passes over the Netherlands and rightly loads tiles on the way.
+        document.getElementById('map').adapter?.setViewport(center, zoom, { animate: false });
+        count = 0;
+        countEl.textContent = '0';
+      });
+    }
+  </script>
+</body>
+</html>
