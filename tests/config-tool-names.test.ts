@@ -90,15 +90,14 @@ test('a section carrying a toolbar tool\'s own parameters does not warn', () => 
     }), []);
 });
 
-test('standalone furniture, containers, spacers and aliases do not warn', () => {
+test('standalone furniture, containers and spacers do not warn', () => {
     assert.deepEqual(toolWarnings({
         scale: { type: 'scale', enabled: true, position: 'bottom-left' },
         activeAdapter: { type: 'activeAdapter', enabled: true, position: 'top-right' },
-        'active-adapter': { type: 'active-adapter', enabled: true, position: 'top-right' },
         ...toolbar([
             { type: 'spacer' },
-            { type: 'view-mode', enabled: true },
-            { type: 'time-slider', enabled: true },
+            { type: 'projection', enabled: true },
+            { type: 'timeSlider', enabled: true },
             { type: 'toolbox', enabled: true, items: [{ type: 'measure', enabled: true }] },
         ]),
     }), []);

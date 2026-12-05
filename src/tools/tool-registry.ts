@@ -93,7 +93,7 @@ const BUILT_IN_TOOLS: readonly ToolRegistryEntry[] = [
     {
         // Named for what it shows, not where from: Panoramax, or Google Street View when a config has a key.
         id: 'street-photos', tag: 'webmapx-street-photos-tool', placement: 'toolbar', label: 'Street photos',
-        description: 'See a street-level photo of a spot', icon: 'camera', aliases: ['panoramax'],
+        description: 'See a street-level photo of a spot', icon: 'camera',
     },
     { id: 'draw', tag: 'webmapx-draw-tool', placement: 'toolbar', label: 'Draw and edit layers', description: 'What do you want to draw or edit?', icon: 'pencil' },
     {
@@ -102,14 +102,13 @@ const BUILT_IN_TOOLS: readonly ToolRegistryEntry[] = [
     },
     {
         // One tool now: the projection picker decides what to offer from the
-        // engine. The old `view-mode` type keeps working so configurations do
-        // not have to be rewritten.
+        // engine.
         id: 'projection', tag: 'webmapx-projection-tool', placement: 'toolbar', label: 'Projection', description: 'Choose a different way to project the map',
-        icon: 'globe-americas', aliases: ['view-mode'],
+        icon: 'globe-americas',
     },
     {
         id: 'timeSlider', tag: 'webmapx-time-slider-tool', placement: 'toolbar', label: 'Time', description: 'Set the date and time the map shows',
-        icon: 'clock', aliases: ['time-slider'],
+        icon: 'clock',
     },
     { id: 'cartogram', tag: 'webmapx-cartogram-tool', placement: 'toolbar', label: 'Cartogram', description: 'Resize areas to show a number, like population', icon: 'pie-chart' },
     { id: '3d', tag: 'webmapx-3d-tool', placement: 'toolbar', label: '3D', description: 'View the map in 3D, with terrain and tilt', icon: 'box' },
@@ -124,7 +123,7 @@ const BUILT_IN_TOOLS: readonly ToolRegistryEntry[] = [
     { id: 'layerLegend3d', tag: 'webmapx-layer-legend3d', placement: 'toolbar', label: 'Legend 3D', description: 'See the map’s layers as a stack', icon: 'stack' },
     {
         id: 'maplanguage', tag: 'webmapx-language-osmvector', placement: 'both', label: 'Map language', description: 'Choose the language of the map labels',
-        icon: 'translate', aliases: ['language-osmvector'],
+        icon: 'translate',
     },
     { id: 'print', tag: 'webmapx-print-tool', placement: 'toolbar', label: 'Print', description: 'Print the map or save it as a PDF', icon: 'printer' },
     { id: 'truearea', tag: 'webmapx-truearea-tool', placement: 'toolbar', label: 'True area', description: 'Compare the real size of countries and areas', icon: 'bounding-box-circles' },
@@ -170,7 +169,7 @@ const BUILT_IN_TOOLS: readonly ToolRegistryEntry[] = [
     },
     {
         id: 'activeAdapter', tag: 'webmapx-active-adapter', placement: 'standalone', label: 'Engine label',
-        icon: 'cpu', aliases: ['active-adapter'], bundled: true,
+        icon: 'cpu', bundled: true,
     },
     { id: 'spinner', tag: 'webmapx-spinner', placement: 'standalone', label: 'Spinner', icon: 'arrow-repeat', bundled: true },
 

@@ -342,7 +342,7 @@ export class WebmapxStreetPhotosTool extends WebmapxBaseTool {
 
     /** The tool's section; `panoramax` is the tool's earlier name. */
     private get toolConfig(): StreetPhotosToolConfig {
-        return (this.toolsConfig?.['street-photos'] ?? this.toolsConfig?.['panoramax'] ?? {}) as StreetPhotosToolConfig;
+        return (this.toolsConfig?.['street-photos'] ?? {}) as StreetPhotosToolConfig;
     }
 
     /** The Google key, once `{key-google}` resolves; null offers Panoramax only. */
