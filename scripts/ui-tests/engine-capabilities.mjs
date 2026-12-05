@@ -9,8 +9,8 @@ import { appUrl } from './lib/fixture-config.mjs';
 const EXPECTED = {
   maplibre: { terrain: 'raster-dem', raster: true, geojson: true, vector: true, 'raster-dem': true, warped: true, allmaps: true, pmtiles: true, portolan: true, reproject: true },
   openlayers: { terrain: null, raster: true, geojson: true, vector: true, 'raster-dem': true, warped: true, allmaps: true, pmtiles: true, portolan: true, reproject: true },
-  leaflet: { terrain: null, raster: true, geojson: true, vector: false, 'raster-dem': false, warped: true, allmaps: true, pmtiles: false, portolan: false, reproject: false },
-  cesium: { terrain: 'terrain-service', raster: true, geojson: true, vector: false, 'raster-dem': false, warped: false, allmaps: false, pmtiles: false, portolan: false, reproject: false },
+  leaflet: { terrain: null, raster: true, geojson: true, vector: false, 'raster-dem': false, warped: true, allmaps: true, pmtiles: false, portolan: false, reproject: true },
+  cesium: { terrain: 'terrain-service', raster: true, geojson: true, vector: false, 'raster-dem': false, warped: false, allmaps: false, pmtiles: false, portolan: false, reproject: true },
 };
 
 export async function run({ page, baseUrl, engine }) {

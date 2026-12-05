@@ -7,6 +7,7 @@ import { normalizeCompositeLayer, findNormalizedSource, type NormalizedComposite
 import { MapStateStore } from '../../store/map-state-store';
 import * as L from 'leaflet';
 import { LeafletLayerFactory, type FilteredGeoJSON } from './LeafletLayerFactory';
+import { isReprojectUrl } from '../reproject/reproject-url';
 
 const WARPEDMAP_PROTOCOL = 'warpedmap://';
 
@@ -263,9 +264,7 @@ export class MapLayerService implements ILayerService {
         const pane = this.ensurePane(layerId);
 
         if (sourceConfig.type === 'raster') {
-            const spec = sourceConfig.service === 'xyz'
-                ? LeafletLayerFactory.createXYZLayer(layerId, sourceConfig, pane)
-                : LeafletLayerFactory.createWMSLayer(layerId, sourceConfig, pane);
+            const spec = await this.createRasterSpec(layerId, sourceConfig, pane);
             if (spec && !this.nativeLayerInstances.has(spec.id)) {
                 this.attachTileBusyEvents(spec.layer);
                 spec.layer.addTo(this.map);
@@ -319,6 +318,33 @@ export class MapLayerService implements ILayerService {
         return true;
     }
 
+    /**
+     * A raster source's Leaflet layer. `reproject://` tiles (another CRS) come from
+     * the reprojection worker; its module loads only for a map that draws one.
+     */
+    private async createRasterSpec(layerId: string, sourceConfig: SourceConfig, pane: string) {
+        if (sourceConfig.type !== 'raster') return null;
+        const url = Array.isArray(sourceConfig.url) ? sourceConfig.url[0] : sourceConfig.url;
+        if (sourceConfig.service === 'xyz' && isReprojectUrl(url)) {
+            try {
+                const { createReprojectGridLayer } = await import('./reproject-layer');
+                const layer = await createReprojectGridLayer(url, {
+                    bounds: sourceConfig.bounds,
+                    attribution: sourceConfig.attribution,
+                    minZoom: sourceConfig.minzoom,
+                    pane,
+                });
+                return { id: `${layerId}-raster-reproject`, type: 'raster' as const, layer };
+            } catch (error) {
+                console.error('[LEAFLET LAYER SERVICE] reproject:// source failed:', error);
+                return null;
+            }
+        }
+        return sourceConfig.service === 'xyz'
+            ? LeafletLayerFactory.createXYZLayer(layerId, sourceConfig, pane)
+            : LeafletLayerFactory.createWMSLayer(layerId, sourceConfig, pane);
+    }
+
     private async fetchGeoJSON(sourceConfig: GeoJSONSourceConfig): Promise<GeoJSON.FeatureCollection | GeoJSON.Feature | null> {
         if (typeof sourceConfig.data !== 'string') return sourceConfig.data as GeoJSON.FeatureCollection;
         try {
@@ -353,9 +379,7 @@ export class MapLayerService implements ILayerService {
             if (!sourceConfig) continue;
 
             if (sourceConfig.type === 'raster') {
-                const spec = sourceConfig.service === 'xyz'
-                    ? LeafletLayerFactory.createXYZLayer(layerId, sourceConfig, pane)
-                    : LeafletLayerFactory.createWMSLayer(layerId, sourceConfig, pane);
+                const spec = await this.createRasterSpec(layerId, sourceConfig, pane);
                 if (spec && !this.nativeLayerInstances.has(spec.id)) {
                     this.attachTileBusyEvents(spec.layer);
                     spec.layer.addTo(this.map);

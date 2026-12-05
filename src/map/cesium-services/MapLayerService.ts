@@ -2,6 +2,7 @@
 
 import type { ILayerService, LayerInsertOptions, QueryLayerFeaturesOptions } from '../IMapInterfaces';
 import { normalizeRawSource } from '../layer-source-utils';
+import { isReprojectUrl } from '../reproject/reproject-url';
 import { normalizeCompositeLayer, findNormalizedSource, type NormalizedCompositeSpec } from '../composite-layer-utils';
 import type { AnyLayerConfig, StandardLayerConfig, SourceConfig, WMSSourceConfig, GeoJSONSourceConfig, SubLayerSpec } from '../../config/types';
 import type { MapStateStore } from '../../store/map-state-store';
@@ -285,6 +286,27 @@ export class MapLayerService implements ILayerService {
         if (sourceConfig.type !== 'raster') return false;
 
         const url = Array.isArray((sourceConfig as any).url) ? (sourceConfig as any).url[0] : (sourceConfig as any).url;
+
+        if (sourceConfig.service === 'xyz' && isReprojectUrl(url)) {
+            // Tiles in another CRS, warped in the reprojection worker; loaded only when used.
+            try {
+                const { createReprojectImageryProvider } = await import('./reproject-imagery');
+                const { provider, maxzoom } = await createReprojectImageryProvider(Cesium, url, {
+                    bounds: sourceConfig.bounds,
+                    attribution: sourceConfig.attribution,
+                });
+                const imageryLayer = new Cesium.ImageryLayer(provider);
+                this.viewer.imageryLayers.add(imageryLayer);
+                this.handles.set(handleKey, { kind: 'imagery', imageryLayer, minLevel: normalizeLevel(getMinZoom(sourceConfig)), maxLevel: maxzoom, userVisible: true });
+                this.upsertLogicalOrder(layerId, options);
+                this.reapplyImageryOrder();
+                this.applyImageryVisibility(this.store.getState().zoomLevel ?? 0);
+                return true;
+            } catch (error) {
+                console.error('[CESIUM LAYER SERVICE] reproject:// source failed:', error);
+                return false;
+            }
+        }
 
         if (sourceConfig.service === 'xyz') {
             if (url.startsWith('warpedmap://')) {
