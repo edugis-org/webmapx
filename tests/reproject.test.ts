@@ -17,7 +17,7 @@ import {
 import {
     epsgCodeOf, loadTileMatrixSet, mercatorMaxZoom, parseTileMatrixSet, truncateTileGrid, wellKnownTileMatrixSet,
 } from '../src/map/reproject/tile-matrix-set';
-import { ensureSourceProjection, olTileGridFor, sourceTileUrl } from '../src/map/openlayers-services/reproject-layer';
+import { ensureSourceProjection, olTileGridFor, sourceTileUrl } from '../src/map/reproject/ol-grid';
 import { transform } from 'ol/proj';
 import { parseAndValidateConfig } from '../src/config/loader';
 import { validateConfig } from '../src/config/validator';
@@ -250,4 +250,68 @@ test('the same url as both tiles and url (as the loader leaves it) is one url, n
 
 test('the validator warns when a reproject source has no bounds', () => {
     assert.match(sourceMessages({ tiles: [`reproject://${TEMPLATE}#tms=NetherlandsRDNewQuad`] }).warnings.join(), /bounds/);
+});
+
+// --- worker planning (MapLibre, Leaflet, Cesium) -------------------------------------------
+
+import { mercatorTileExtent, planTile } from '../src/map/reproject/reproject-core';
+import { reprojectProtocol, reprojectSourceUrl } from '../src/map/reproject/maplibre-protocol';
+
+const NL_BOUNDS: [number, number, number, number] = [3.027, 50.547, 7.378, 53.852];
+
+/** The Web Mercator tile holding lon/lat at zoom z. */
+function mercatorTileAt(lon: number, lat: number, z: number): [number, number, number] {
+    const n = 2 ** z;
+    const x = Math.floor(((lon + 180) / 360) * n);
+    const rad = (lat * Math.PI) / 180;
+    const y = Math.floor(((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n);
+    return [z, x, y];
+}
+
+test('a Mercator tile extent is the standard XYZ one', () => {
+    assert.deepEqual(mercatorTileExtent(0, 0, 0).map(Math.round), [-20037508, -20037508, 20037508, 20037508]);
+    const [minX, minY, maxX, maxY] = mercatorTileExtent(1, 1, 0);
+    assert.deepEqual([minX, minY, maxX, maxY].map(Math.round), [0, 0, 20037508, 20037508]);
+});
+
+test('a Mercator tile over Amsterdam needs a handful of source tiles at the matching level', () => {
+    ensureSourceProjection('EPSG:28992');
+    const grid = parseTileMatrixSet(TOPO);
+    const olGrid = olTileGridFor(truncateTileGrid(grid, '11'), NL_BOUNDS);
+    const [z, x, y] = mercatorTileAt(4.9, 52.37, 14);
+    const plan = planTile(olGrid, 'EPSG:28992', z, x, y);
+    assert.ok(plan);
+    // z14 at 52°N is ~5.9 m/px; the nearest source level is 6.35 m/px (level 9).
+    assert.equal(plan.sourceZ, 9);
+    assert.ok(plan.sourceTiles.length >= 1 && plan.sourceTiles.length <= 4, `${plan.sourceTiles.length} source tiles`);
+});
+
+test('past the last real level the plan keeps answering that level: the upscale', () => {
+    ensureSourceProjection('EPSG:28992');
+    const olGrid = olTileGridFor(truncateTileGrid(parseTileMatrixSet(AERIAL), '13'), NL_BOUNDS);
+    const plan = planTile(olGrid, 'EPSG:28992', ...mercatorTileAt(4.9, 52.37, 21));
+    assert.ok(plan);
+    assert.equal(plan.sourceZ, 13);
+    assert.equal(plan.sourceTiles.length, 1);
+});
+
+test('a Mercator tile outside the bounds needs nothing: zero requests over California', () => {
+    ensureSourceProjection('EPSG:28992');
+    const olGrid = olTileGridFor(truncateTileGrid(parseTileMatrixSet(TOPO), '11'), NL_BOUNDS);
+    for (const z of [3, 8, 12, 16]) {
+        assert.equal(planTile(olGrid, 'EPSG:28992', ...mercatorTileAt(-119.4, 36.8, z)), null, `z${z}`);
+    }
+    // And over Paris, near but outside.
+    assert.equal(planTile(olGrid, 'EPSG:28992', ...mercatorTileAt(2.35, 48.85, 12)), null);
+});
+
+test('MapLibre gets a TileJSON with the bounds and the maxzoom of the finest real level', async () => {
+    const url = reprojectSourceUrl(`reproject://${TEMPLATE}#tms=NetherlandsRDNewQuad&maxlevel=13`, NL_BOUNDS);
+    assert.match(url, /^reproject:\/\/source\/\d+$/);
+    assert.equal(reprojectSourceUrl(`reproject://${TEMPLATE}#tms=NetherlandsRDNewQuad&maxlevel=13`, NL_BOUNDS), url, 'same source, same key');
+    const { data } = await reprojectProtocol({ url }, new AbortController()) as { data: Record<string, unknown> };
+    assert.deepEqual(data.bounds, NL_BOUNDS);
+    assert.equal(data.tileSize, 256);
+    assert.equal(data.maxzoom, 18); // NetherlandsRDNewQuad level 13 = 0.42 m/px
+    assert.match((data.tiles as string[])[0], /^reproject:\/\/tile\/\d+\/\{z\}\/\{x\}\/\{y\}$/);
 });

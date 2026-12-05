@@ -7,10 +7,10 @@
 import { appUrl } from './lib/fixture-config.mjs';
 
 const EXPECTED = {
-  maplibre: { terrain: 'raster-dem', raster: true, geojson: true, vector: true, 'raster-dem': true, warped: true, allmaps: true, pmtiles: true, portolan: true },
-  openlayers: { terrain: null, raster: true, geojson: true, vector: true, 'raster-dem': true, warped: true, allmaps: true, pmtiles: true, portolan: true },
-  leaflet: { terrain: null, raster: true, geojson: true, vector: false, 'raster-dem': false, warped: true, allmaps: true, pmtiles: false, portolan: false },
-  cesium: { terrain: 'terrain-service', raster: true, geojson: true, vector: false, 'raster-dem': false, warped: false, allmaps: false, pmtiles: false, portolan: false },
+  maplibre: { terrain: 'raster-dem', raster: true, geojson: true, vector: true, 'raster-dem': true, warped: true, allmaps: true, pmtiles: true, portolan: true, reproject: true },
+  openlayers: { terrain: null, raster: true, geojson: true, vector: true, 'raster-dem': true, warped: true, allmaps: true, pmtiles: true, portolan: true, reproject: true },
+  leaflet: { terrain: null, raster: true, geojson: true, vector: false, 'raster-dem': false, warped: true, allmaps: true, pmtiles: false, portolan: false, reproject: false },
+  cesium: { terrain: 'terrain-service', raster: true, geojson: true, vector: false, 'raster-dem': false, warped: false, allmaps: false, pmtiles: false, portolan: false, reproject: false },
 };
 
 export async function run({ page, baseUrl, engine }) {
@@ -34,6 +34,8 @@ export async function run({ page, baseUrl, engine }) {
       pmtiles: spec({ type: 'vector', url: 'pmtiles://https://example.org/zones.pmtiles' }),
       // A Portolan collection resolves to PMTiles, so it is offered where those are.
       portolan: spec({ type: 'vector', url: 'portolan://https://example.org/zones/collection.json' }),
+      // Raster tiles in another CRS: warped by OL itself, or in a worker behind MapLibre's addProtocol.
+      reproject: spec({ type: 'raster', tiles: ['reproject://https://example.org/{z}/{y}/{x}#tms=NetherlandsRDNewQuad'] }),
       allmaps: adapter.canDrawLayerType('allmaps'),
       views: adapter.getViewProjections(),
       terrain: adapter.getTerrainSourceKind(),

@@ -1362,7 +1362,9 @@ export abstract class BaseAdapter {
 
     canDrawSource(source: { type: string; url?: unknown; tiles?: unknown }): boolean {
         if (typeof source?.type !== 'string' || !this.drawableSourceTypes().has(source.type)) return false;
-        const url = Array.isArray(source.url) ? source.url[0] : source.url;
+        // A raw spec names its tiles `tiles` (MapLibre's spelling); a loaded config has them as `url` too.
+        const first = (value: unknown) => (Array.isArray(value) ? value[0] : value);
+        const url = first(source.url) ?? first(source.tiles);
         const protocol = typeof url === 'string' ? /^([a-z][a-z0-9+.-]*):\/\//i.exec(url)?.[1]?.toLowerCase() : undefined;
         return !(protocol && TILE_PROTOCOLS.has(protocol) && !this.tileProtocols().has(protocol));
     }

@@ -19,7 +19,7 @@
     <webmapx-map id="map" adapter="openlayers" src="../tests/fixtures/reproject/topotijdreis.json"></webmapx-map>
     <div id="panel">
       <h2>reproject://</h2>
-      <p>Topotijdreis 1900 en luchtfoto 2024 in EPSG:28992, via de <code>reproject://</code>-bron van webmapx.</p>
+      <p>Topotijdreis 1900 en luchtfoto 2024 in EPSG:28992, via de <code>reproject://</code>-bron van webmapx. Engine: <code>?adapter=maplibre</code> of <code>openlayers</code> (standaard).</p>
       <label><input type="checkbox" data-layer="topotijdreis-1900" checked> Topotijdreis 1900</label><br>
       <label><input type="checkbox" data-layer="luchtfoto-2024"> Luchtfoto 2024</label>
       <div>
@@ -28,9 +28,15 @@
       </div>
       <h3>Tegel-requests naar ArcGIS</h3>
       <div id="count">0</div>
-      <p><small>Resource Timing; "Ga naar" zet de teller op 0.</small></p>
+      <p><small>Resource Timing; "Ga naar" zet de teller op 0. Alleen bij OpenLayers: bij MapLibre haalt een worker de tegels op, en die requests ziet deze pagina niet — kijk dan in het Network-paneel.</small></p>
     </div>
   </div>
+  <script>
+    // ?adapter=maplibre|openlayers switches engine. A classic script: the engine
+    // is read once at start-up, so a module would set it too late.
+    const requested = new URLSearchParams(location.search).get('adapter');
+    if (requested) document.getElementById('map').setAttribute('adapter', requested);
+  </script>
   <script type="module">
     let count = 0;
     const countEl = document.getElementById('count');

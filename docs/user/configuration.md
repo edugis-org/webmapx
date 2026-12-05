@@ -280,8 +280,9 @@ topotijdreis maps and aerial photos have different origins. Write the TileMatrix
 service's own description (`MapServer?f=json` → `tileInfo`). The projection must be one webmapx
 knows (`src/utils/epsg-definitions.ts`).
 
-Supported on OpenLayers, which reprojects the tiles itself. MapLibre, Leaflet and Cesium do not
-offer such a layer yet.
+Supported on OpenLayers, which reprojects the tiles itself, and on MapLibre, where a background
+worker does the same work (the map stays responsive while tiles are warped). Leaflet and Cesium do
+not offer such a layer yet.
 
 **GeoJSON sources** (`type: "geojson"`):
 | Property | Type | Description |

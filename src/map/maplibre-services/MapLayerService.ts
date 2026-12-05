@@ -1,6 +1,8 @@
 // src/map/maplibre-services/MapLayerService.ts
 
 import { archiveProtocolOf } from '../archive-urls';
+import { isReprojectUrl } from '../reproject/reproject-url';
+import { reprojectSourceUrl } from '../reproject/maplibre-protocol';
 import { ILayerService, LayerInsertOptions, type SourceFeatureQueryOptions, type SourceFeatureSample, type QueryLayerFeaturesOptions } from '../IMapInterfaces';
 import { normalizeRawSource } from '../layer-source-utils';
 import type { AnyLayerConfig, StandardLayerConfig, SourceConfig, WMSSourceConfig, SubLayerSpec } from '../../config/types';
@@ -151,7 +153,10 @@ export class MapLayerService implements ILayerService {
             if (sourceConfig.service === 'xyz' || sourceConfig.service === undefined) {
                 const tiles = Array.isArray(sourceConfig.url) ? sourceConfig.url : [sourceConfig.url];
                 // An archive is one file, not a tile template: its protocol answers the TileJSON.
-                nativeSource = archiveProtocolOf(tiles[0])
+                // So does `reproject://`, whose maxzoom is only known once its tile grid is read.
+                nativeSource = isReprojectUrl(tiles[0])
+                    ? { type: 'raster', url: reprojectSourceUrl(tiles[0], sourceConfig.bounds), tileSize: 256 }
+                    : archiveProtocolOf(tiles[0])
                     ? { type: 'raster', url: tiles[0], tileSize: 256 }
                     : { type: 'raster', tiles };
                 if ('tileSize' in sourceConfig) nativeSource.tileSize = sourceConfig.tileSize;
@@ -161,6 +166,8 @@ export class MapLayerService implements ILayerService {
                 if ('scheme' in sourceConfig) nativeSource.scheme = sourceConfig.scheme;
                 if (typeof sourceConfig.attribution === 'string') nativeSource.attribution = sourceConfig.attribution;
                 if (typeof (sourceConfig as any).volatile === 'boolean') nativeSource.volatile = (sourceConfig as any).volatile;
+                // The worker renders 256 px Mercator tiles whatever size the *source* tiles are.
+                if (isReprojectUrl(tiles[0])) nativeSource.tileSize = 256;
             } else if (sourceConfig.service === 'wms') {
                 const wmsConfig = sourceConfig as WMSSourceConfig;
                 // Discovered/ad-hoc sources already carry a ready-made `tiles` array
