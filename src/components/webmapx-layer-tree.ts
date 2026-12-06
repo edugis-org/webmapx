@@ -856,7 +856,13 @@ export class WebmapxLayerTree extends LitElement {
         return this.findLayerTreeToolItem(tools)?.tree as TreeNodeConfig[] | undefined ?? [];
     }
 
-    /** Locates the layerTree tool config entry (either `tools.layerTree` or a `type: 'layerTree'` item) */
+    /**
+     * Locates the layerTree tool config entry (either `tools.layerTree` or a
+     * `type: 'layerTree'` item). Items are searched at any depth: a catalog
+     * placed in a Tools menu or a toolbox is an item of that container, not of
+     * the toolbar, and a lookup that stopped at the toolbar found no tree for
+     * it — the catalog opened empty unless another one sat on a toolbar.
+     */
     private findLayerTreeToolItem(tools: unknown): Record<string, unknown> | null {
         if (!tools || typeof tools !== 'object') {
             return null;
@@ -867,29 +873,37 @@ export class WebmapxLayerTree extends LitElement {
             return direct;
         }
 
-        const toolEntries = Object.values(tools as Record<string, unknown>)
-            .filter((entry): entry is Record<string, unknown> => !!entry && typeof entry === 'object');
-
-        for (const entry of toolEntries) {
-            const items = Array.isArray(entry.items) ? entry.items : [];
+        const search = (items: unknown): Record<string, unknown> | null => {
+            if (!Array.isArray(items)) {
+                return null;
+            }
             for (const item of items) {
                 if (!item || typeof item !== 'object') {
                     continue;
                 }
-
                 const toolItem = item as Record<string, unknown>;
-                if (toolItem.type !== 'layerTree') {
-                    continue;
+                if (toolItem.type === 'layerTree') {
+                    const itemId = typeof toolItem.id === 'string' ? toolItem.id : null;
+                    const otherCatalog = this.toolId && itemId && itemId !== this.toolId;
+                    if (!otherCatalog && Array.isArray(toolItem.tree)) {
+                        return toolItem;
+                    }
                 }
+                const nested = search(toolItem.items);
+                if (nested) {
+                    return nested;
+                }
+            }
+            return null;
+        };
 
-                const itemId = typeof toolItem.id === 'string' ? toolItem.id : null;
-                if (this.toolId && itemId && itemId !== this.toolId) {
-                    continue;
-                }
-
-                if (Array.isArray(toolItem.tree)) {
-                    return toolItem;
-                }
+        for (const entry of Object.values(tools as Record<string, unknown>)) {
+            if (!entry || typeof entry !== 'object') {
+                continue;
+            }
+            const found = search((entry as Record<string, unknown>).items);
+            if (found) {
+                return found;
             }
         }
 

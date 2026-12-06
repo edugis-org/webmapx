@@ -29,9 +29,10 @@ All tools load on demand — only what you list in `tools: [...]` is fetched.
 | `geolocation` | Show and follow device location | [→](./geolocation.md) |
 | `importLayer` | Import local files (GeoJSON, GPX, KML, Shapefile, GML, FlatGeobuf, GPKG) | [→](./import.md) |
 | `buffer` | Create buffer zones around features | [→](./buffer.md) |
+| `filter` | Show only the features that meet conditions on their attributes | [→](./filter.md) |
 | `truearea` | Calculate area corrected for map projection | [→](./truearea.md) |
 | `3d` | Switch between 2D / 3D (pitch/bearing) view | [→](./3d.md) |
-| `view-mode` | Toggle map projection (mercator ↔ globe) | [→](./view-mode.md) |
+| `projection` | Choose the map projection (MapLibre: Mercator ↔ globe; OpenLayers: equal-area and other projections) | [→](./projection.md) |
 | `routing` | Route planning between two points | [→](./routing.md) |
 | `isochrone` | Reachability areas from a point | [→](./isochrone.md) |
 | `maplanguage` | Switch OSM vector tile label language | [→](./maplanguage.md) |
@@ -44,6 +45,6 @@ tools: [
   'fullscreen', 'navigation', 'scaleControl', 'zoomLevel',
   'layerOverview', 'coordinates', 'info', 'measure', 'draw',
   'search', 'print', 'geolocation', 'importLayer',
-  'buffer', 'truearea', '3d', 'view-mode', 'routing', 'isochrone'
+  'buffer', 'filter', 'truearea', '3d', 'projection', 'routing', 'isochrone'
 ]
 ```

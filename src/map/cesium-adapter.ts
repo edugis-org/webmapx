@@ -69,6 +69,9 @@ async function ensureCesiumLoaded(): Promise<void> {
  *
  * Note: This adapter expects CesiumJS to be available as `window.Cesium`.
  */
+/** `reproject://`: tiles in another CRS, warped in the reprojection worker (`cesium-services/reproject-imagery.ts`). */
+const TILE_PROTOCOLS: ReadonlySet<string> = new Set(['reproject']);
+
 export class CesiumAdapter extends BaseAdapter implements IMap {
     public readonly engineId = 'cesium';
     public get engineVersion(): string { return (globalThis as any).Cesium?.VERSION ?? ''; }
@@ -170,6 +173,10 @@ export class CesiumAdapter extends BaseAdapter implements IMap {
 
     canDrawLayerType(type: string): boolean {
         return type !== 'allmaps';
+    }
+
+    protected tileProtocols(): ReadonlySet<string> {
+        return TILE_PROTOCOLS;
     }
 
     /** Cesium drapes a quantized-mesh terrain service, not elevation tiles. */

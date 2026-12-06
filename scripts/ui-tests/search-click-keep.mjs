@@ -9,8 +9,6 @@ import { appUrl } from './lib/fixture-config.mjs';
  * Real mouse moves, since the behaviour lives in mouseenter/mouseleave.
  */
 
-const PREVIEW = 'search-preview-line';
-
 function fail(message) { throw new Error(message); }
 
 async function step(name, fn) {

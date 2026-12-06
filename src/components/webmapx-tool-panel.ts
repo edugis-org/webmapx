@@ -287,7 +287,8 @@ export class WebmapxToolPanel extends LitElement {
       box-sizing: border-box;
       flex-direction: column;
       gap: var(--webmapx-space-sm, 0.5rem);
-      align-self: flex-start;
+      /* Set by the control group: a ::slotted rule there loses to this :host. */
+      align-self: var(--webmapx-panel-align-self, flex-start);
       width: 300px;
       height: auto;
       max-height: 100%;
@@ -354,7 +355,9 @@ export class WebmapxToolPanel extends LitElement {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: var(--webmapx-panel-header-padding, var(--webmapx-space-sm, 0.5rem) var(--webmapx-space-lg, 1rem));
+      /* Inset like the content below it, so the title lines up with the
+         tool's first line rather than sitting 4px to the right of it. */
+      padding: var(--webmapx-panel-header-padding, var(--webmapx-space-sm, 0.5rem) var(--webmapx-panel-content-padding, var(--webmapx-space-md, 0.75rem)));
       border-bottom: var(--webmapx-panel-header-divider, 1px solid var(--color-border-light, #e2e7ec));
       background: var(--webmapx-panel-header-bg, transparent);
       flex-shrink: 0;

@@ -2,6 +2,7 @@
 
 import type { ILayerService, LayerInsertOptions, QueryLayerFeaturesOptions } from '../IMapInterfaces';
 import { normalizeRawSource } from '../layer-source-utils';
+import { isReprojectUrl } from '../reproject/reproject-url';
 import { normalizeCompositeLayer, findNormalizedSource, type NormalizedCompositeSpec } from '../composite-layer-utils';
 import type { AnyLayerConfig, StandardLayerConfig, SourceConfig, WMSSourceConfig, GeoJSONSourceConfig, SubLayerSpec } from '../../config/types';
 import type { MapStateStore } from '../../store/map-state-store';
@@ -285,6 +286,27 @@ export class MapLayerService implements ILayerService {
         if (sourceConfig.type !== 'raster') return false;
 
         const url = Array.isArray((sourceConfig as any).url) ? (sourceConfig as any).url[0] : (sourceConfig as any).url;
+
+        if (sourceConfig.service === 'xyz' && isReprojectUrl(url)) {
+            // Tiles in another CRS, warped in the reprojection worker; loaded only when used.
+            try {
+                const { createReprojectImageryProvider } = await import('./reproject-imagery');
+                const { provider, maxzoom } = await createReprojectImageryProvider(Cesium, url, {
+                    bounds: sourceConfig.bounds,
+                    attribution: sourceConfig.attribution,
+                });
+                const imageryLayer = new Cesium.ImageryLayer(provider);
+                this.viewer.imageryLayers.add(imageryLayer);
+                this.handles.set(handleKey, { kind: 'imagery', imageryLayer, minLevel: normalizeLevel(getMinZoom(sourceConfig)), maxLevel: maxzoom, userVisible: true });
+                this.upsertLogicalOrder(layerId, options);
+                this.reapplyImageryOrder();
+                this.applyImageryVisibility(this.store.getState().zoomLevel ?? 0);
+                return true;
+            } catch (error) {
+                console.error('[CESIUM LAYER SERVICE] reproject:// source failed:', error);
+                return false;
+            }
+        }
 
         if (sourceConfig.service === 'xyz') {
             if (url.startsWith('warpedmap://')) {
@@ -712,24 +734,48 @@ export class MapLayerService implements ILayerService {
         const Cesium = getCesium();
         if (!Cesium) return;
 
-        const circle = subLayers.find(l => l.type === 'circle') as any;
-        const line = subLayers.find(l => l.type === 'line') as any;
-        const fill = subLayers.find(l => l.type === 'fill') as any;
-        const symbol = subLayers.find(l => l.type === 'symbol') as any;
-        const symbolLayout = symbol?.layout ?? {};
-        const symbolPaint = symbol?.paint ?? {};
-
-        const circlePaint = circle?.paint ?? {};
-        const linePaint = line?.paint ?? {};
-        const fillPaint = fill?.paint ?? {};
+        const ofType = (type: string): any[] => subLayers.filter(l => l.type === type);
+        const circles = ofType('circle');
+        const lines = ofType('line');
+        const fills = ofType('fill');
+        const symbols = ofType('symbol');
+        const symbol = symbols[0];
 
         const DEFAULT_LINE_COLOR = DEFAULT_DATA_COLOR;
 
         const entities = dataSource.entities?.values ?? [];
         for (const entity of entities) {
+            // One entity holds all the styling, so of several sublayers of one
+            // type the topmost whose filter lets this feature through draws it.
+            const pick = (candidates: any[]): any => {
+                for (let i = candidates.length - 1; i >= 0; i -= 1) {
+                    if (this.matchesStyleFilter(entity, candidates[i].filter)) return candidates[i];
+                }
+                return undefined;
+            };
+            const circle = pick(circles) ?? circles[0];
+            const line = pick(lines) ?? lines[0];
+            const fill = pick(fills) ?? fills[0];
+            const circlePaint = circle?.paint ?? {};
+            const linePaint = line?.paint ?? {};
+            const fillPaint = fill?.paint ?? {};
+            const entitySymbol = pick(symbols) ?? symbol;
+            const symbolLayout = entitySymbol?.layout ?? {};
+            const symbolPaint = entitySymbol?.paint ?? {};
+
+            // A feature no sublayer lets through is not drawn at all; Cesium
+            // would otherwise show it in its own default style.
+            const drawnBy = [...circles, ...lines, ...fills, ...symbols];
+            if (drawnBy.length > 0) {
+                const visible = pick(drawnBy) !== undefined;
+                entity.show = visible;
+                if (!visible) continue;
+            }
+
             const circleMatches = this.matchesStyleFilter(entity, circle?.filter);
             const lineMatches = this.matchesStyleFilter(entity, line?.filter);
             const fillMatches = this.matchesStyleFilter(entity, fill?.filter);
+            if (entity.polygon && fills.some((f) => f.filter)) setSafeProperty(entity.polygon, 'fill', fillMatches);
             const pointLikeEntity = Boolean(entity.position || entity.point || entity.billboard || entity.ellipse);
 
             if (circle && pointLikeEntity && !circleMatches) {
@@ -817,7 +863,7 @@ export class MapLayerService implements ILayerService {
                 }
             }
             if (symbol && pointLikeEntity) {
-                const symbolMatches = this.matchesStyleFilter(entity, symbol.filter);
+                const symbolMatches = this.matchesStyleFilter(entity, entitySymbol?.filter);
                 if (symbolMatches) {
                     const text = this.resolveString(entity, symbolLayout['text-field'], '');
                     if (text) {

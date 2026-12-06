@@ -2,7 +2,7 @@
 
 Switch the label language on OSM vector tile layers. Picks from available language columns in the tile data.
 
-**Tool id:** `maplanguage` (alias: `language-osmvector`)  
+**Tool id:** `maplanguage`  
 **Load:** lazy
 
 ## Example

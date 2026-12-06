@@ -153,7 +153,7 @@ const ROUTING_SERVICES: RoutingServiceDef[] = [
         keyAttr: 'ors-api-key',
         async calculate(start, end, mode, key, truck) {
             if (!key) throw new Error('No OpenRouteService API key configured.');
-            const url = `https://api.openrouteservice.org/v2/directions/${mode}/geojson`;
+            const url = `https://api.heigit.org/openrouteservice/v2/directions/${mode}/geojson`;
             const body = {
                 coordinates: [[start[0], start[1]], [end[0], end[1]]],
                 ...(mode === 'driving-hgv' ? {

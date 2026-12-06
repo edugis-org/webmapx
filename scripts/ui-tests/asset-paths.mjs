@@ -54,15 +54,15 @@ async function waitForPreviewLoaded(page) {
 }
 
 /**
- * Check that view-mode images actually loaded (naturalWidth > 0).
+ * Check that projection tool images actually loaded (naturalWidth > 0).
  * In dev mode ?url imports return file paths; in lib build they're inlined as data URLs.
  * Either way the image must resolve — this catches both 404s and wrong paths.
  */
 async function checkViewModeImagesLoad(page, context) {
-    // Activate view-mode tool to trigger render
+    // Activate projection tool to trigger render
     const activated = await page.evaluate(() => {
-        const btn = document.querySelector('webmapx-toolbar sl-button[name="view-mode"]') ??
-                    document.querySelector('[name="view-mode"]');
+        const btn = document.querySelector('webmapx-toolbar sl-button[name="projection"]') ??
+                    document.querySelector('[name="projection"]');
         if (!btn) return false;
         btn.click();
         return true;
@@ -86,7 +86,7 @@ async function checkViewModeImagesLoad(page, context) {
 
     for (const img of results) {
         if (img.naturalWidth === 0) {
-            throw new Error(`${context}: view-mode image failed to load (naturalWidth=0). src="${img.src}"`);
+            throw new Error(`${context}: projection tool image failed to load (naturalWidth=0). src="${img.src}"`);
         }
     }
 }
@@ -138,7 +138,7 @@ export async function run({ page, baseUrl }) {
     });
 
     // ── 4. Icon data-URL checks (main page) ───────────────────────────────
-    await step('root: view-mode images load', async () => {
+    await step('root: projection tool images load', async () => {
         await page.goto(appUrl(baseUrl), { waitUntil: 'domcontentloaded' });
         await waitForPreviewLoaded(page);
         await checkViewModeImagesLoad(page, 'root');

@@ -251,6 +251,38 @@ Data sources that layers reference.
 | `url` | string | Tile URL template or service endpoint |
 | `tileSize` | number | Tile size in pixels (default: 256) |
 
+**Raster tiles in another projection** (`reproject://`): a tile service published in a
+projection other than the map's — such as the topotijdreis maps and aerial photos in
+EPSG:28992 (Rijksdriehoekstelsel) — is drawn without a reprojecting server in between.
+Put `reproject://` in front of the tile URL and name the service's tile grid after `#tms=`:
+
+```json
+{
+  "id": "topotijdreis-1900",
+  "type": "raster",
+  "tiles": ["reproject://https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1900/MapServer/WMTS/tile/1.0.0/Historische_tijdreis_1900/default/default028mm/{z}/{y}/{x}#tms=tms/arcgis-rd-topotijdreis.json&maxlevel=11"],
+  "tileSize": 256,
+  "bounds": [3.027, 50.547, 7.378, 53.852],
+  "attribution": "Esri Nederland; Kadaster"
+}
+```
+
+| Part | Meaning |
+|------|---------|
+| `{z}`, `{x}`, `{y}` | The tile matrix id, column and row **of the service's own grid**, not of the map's |
+| `tms=` | The grid: an [OGC TileMatrixSet](https://docs.ogc.org/is/17-083r4/17-083r4.html) JSON file (relative to the config, like every path in it), or the registered id `NetherlandsRDNewQuad` |
+| `maxlevel=` | The id of the deepest level that really has tiles. Beyond it the map enlarges that level instead of requesting tiles the server does not have. Optional, but ArcGIS tile caches routinely advertise more levels than they hold — check by requesting a tile, not by reading `maxLOD` |
+| `bounds` | Where the data is, in lon/lat. No tile outside it is ever requested; without it the validator warns |
+
+A tile grid is specific to its service, even within one projection: ArcGIS's RD grid is not
+`NetherlandsRDNewQuad` (it uses 3251.2065 m per pixel at level 0, not 3440.64), and the
+topotijdreis maps and aerial photos have different origins. Write the TileMatrixSet from the
+service's own description (`MapServer?f=json` → `tileInfo`). The projection must be one webmapx
+knows (`src/utils/epsg-definitions.ts`).
+
+Supported on all four engines. OpenLayers reprojects the tiles itself; on MapLibre, Leaflet and
+Cesium a background worker does the same work, so the map stays responsive while tiles are warped.
+
 **GeoJSON sources** (`type: "geojson"`):
 | Property | Type | Description |
 |----------|------|-------------|
@@ -633,6 +665,30 @@ The `3d` tool can define engine-specific terrain fallback URLs. These URLs are o
 | `selectionGroup` | string | Optional cross-branch exclusivity key; nodes with the same key behave as one exclusive group |
 | `allowNone` | boolean | For `single` groups: whether no option may be selected (`false` by default) |
 | `stackOrder` | number | Optional stable rendering slot. Lower renders below higher |
+
+A node can also list the layers of a WMS server instead of naming them one by one. The layers are read from the server's GetCapabilities document the first time the node is opened, and appear directly in the node's parent group:
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `type` | string | `getcapabilities` (or `capabilities`) |
+| `url` | string | The WMS GetCapabilities URL (required) |
+| `allowedLayers` | string or array | WMS layer names to offer, shown in this order; a string is comma-separated. Without it every layer is offered |
+| `deniedLayers` | string or array | WMS layer names to leave out |
+| `tilecacheUrl` | string or array | Fetch tiles from this base URL (one per subdomain) instead of the WMS itself; the GetMap query string is appended |
+| `label` | string | Optional; falls back to the `url` |
+
+```json
+{
+  "label": "Ruimtelijkeplannen",
+  "children": [
+    {
+      "type": "getcapabilities",
+      "url": "https://service.pdok.nl/kadaster/plu/wms/v1_0?request=GetCapabilities&service=WMS",
+      "allowedLayers": ["bestemmingsplangebied", "enkelbestemming", "dubbelbestemming"]
+    }
+  ]
+}
+```
 
 #### Exclusive Overlay Groups (Time-Slice Example)
 

@@ -1,0 +1,292 @@
+{
+  "id": "ArcGISRDDutchScheme",
+  "title": "RD New, ArcGIS 96 dpi scale set, Dutch tiling scheme origin",
+  "description": "The grid of the Kadaster aerial photo ArcGIS caches used by topotijdreis (Luchtfoto_<year>, HR_Luchtfoto_<year>). Same origin as NetherlandsRDNewQuad, but ArcGIS 96 dpi cell sizes (3251.2065 m/px at level 0).",
+  "crs": "http://www.opengis.net/def/crs/EPSG/0/28992",
+  "orderedAxes": [
+    "E",
+    "N"
+  ],
+  "tileMatrices": [
+    {
+      "id": "0",
+      "scaleDenominator": 11611451.794332,
+      "cellSize": 3251.206502413005,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 2,
+      "matrixHeight": 2
+    },
+    {
+      "id": "1",
+      "scaleDenominator": 5805725.897166,
+      "cellSize": 1625.6032512065026,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 3,
+      "matrixHeight": 3
+    },
+    {
+      "id": "2",
+      "scaleDenominator": 2902862.948583,
+      "cellSize": 812.8016256032513,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 5,
+      "matrixHeight": 5
+    },
+    {
+      "id": "3",
+      "scaleDenominator": 1451431.474292,
+      "cellSize": 406.40081280162565,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 9,
+      "matrixHeight": 9
+    },
+    {
+      "id": "4",
+      "scaleDenominator": 725715.737146,
+      "cellSize": 203.20040640081282,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 17,
+      "matrixHeight": 17
+    },
+    {
+      "id": "5",
+      "scaleDenominator": 362857.868573,
+      "cellSize": 101.60020320040641,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 34,
+      "matrixHeight": 34
+    },
+    {
+      "id": "6",
+      "scaleDenominator": 181428.934286,
+      "cellSize": 50.800101600203206,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 68,
+      "matrixHeight": 68
+    },
+    {
+      "id": "7",
+      "scaleDenominator": 90714.467143,
+      "cellSize": 25.400050800101603,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 136,
+      "matrixHeight": 136
+    },
+    {
+      "id": "8",
+      "scaleDenominator": 45357.233572,
+      "cellSize": 12.700025400050801,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 271,
+      "matrixHeight": 271
+    },
+    {
+      "id": "9",
+      "scaleDenominator": 22678.616786,
+      "cellSize": 6.350012700025401,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 542,
+      "matrixHeight": 542
+    },
+    {
+      "id": "10",
+      "scaleDenominator": 11339.308393,
+      "cellSize": 3.1750063500127004,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 1084,
+      "matrixHeight": 1084
+    },
+    {
+      "id": "11",
+      "scaleDenominator": 5669.654196,
+      "cellSize": 1.5875031750063502,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 2168,
+      "matrixHeight": 2168
+    },
+    {
+      "id": "12",
+      "scaleDenominator": 2834.827098,
+      "cellSize": 0.7937515875031751,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 4335,
+      "matrixHeight": 4335
+    },
+    {
+      "id": "13",
+      "scaleDenominator": 1417.413549,
+      "cellSize": 0.39687579375158755,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 8670,
+      "matrixHeight": 8670
+    },
+    {
+      "id": "14",
+      "scaleDenominator": 708.706775,
+      "cellSize": 0.19843789687579377,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 17339,
+      "matrixHeight": 17339
+    },
+    {
+      "id": "15",
+      "scaleDenominator": 354.353387,
+      "cellSize": 0.09921894843789689,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 34678,
+      "matrixHeight": 34678
+    },
+    {
+      "id": "16",
+      "scaleDenominator": 177.176694,
+      "cellSize": 0.04960947421894844,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 69355,
+      "matrixHeight": 69355
+    },
+    {
+      "id": "17",
+      "scaleDenominator": 88.588347,
+      "cellSize": 0.02480473710947422,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 138709,
+      "matrixHeight": 138709
+    },
+    {
+      "id": "18",
+      "scaleDenominator": 44.294173,
+      "cellSize": 0.01240236855473711,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 277418,
+      "matrixHeight": 277418
+    },
+    {
+      "id": "19",
+      "scaleDenominator": 22.147087,
+      "cellSize": 0.006201184277368555,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -285401.92,
+        903401.92
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 554836,
+      "matrixHeight": 554836
+    }
+  ]
+}

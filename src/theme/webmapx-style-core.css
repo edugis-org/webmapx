@@ -73,6 +73,11 @@
     /* Borders (decorative — no contrast minimum) */
     --color-border: #d5dce3;
     --color-border-light: #e2e7ec;
+    /* Dividers between toolbar buttons. Only the palettes set one, so the
+       default fell back to transparent — dividers that were white on white.
+       Follows the theme through --color-border-light; a palette or a style
+       (classroom) still sets its own. */
+    --webmapx-toolbar-separator-color: var(--color-border-light);
 
     /* Surfaces (panels, toolbars, dialogs) */
     --color-surface: #ffffff;
@@ -479,6 +484,21 @@
     padding-inline-end: var(--webmapx-space-lg);
 }
 
+/* Horizontal: the tile above its name, the pair centred. */
+[data-style="classroom"] webmapx-toolbar[labels][orientation="horizontal"] sl-button[name]::part(base),
+[data-style="classroom"] webmapx-toolbar[labels][orientation="horizontal"] sl-button[name]::part(label) {
+    justify-content: center;
+}
+
+[data-style="classroom"] webmapx-toolbar[labels][orientation="horizontal"] sl-button[name]::part(label) {
+    gap: var(--webmapx-space-xs);
+    padding: var(--webmapx-space-xs) var(--webmapx-space-sm) var(--webmapx-space-sm);
+}
+
+[data-style="classroom"] webmapx-toolbar[labels][orientation="horizontal"] sl-button .webmapx-toolbar-label {
+    font-size: var(--webmapx-font-size-md);
+}
+
 [data-style="classroom"] webmapx-toolbar sl-button .webmapx-toolbar-label {
     font-weight: 700;
     font-size: var(--webmapx-font-size-lg);
@@ -575,6 +595,12 @@
     --sl-input-height-medium: 2.6rem;
 }
 
+/* A labelled rail is a column of rows, not a button: fully round, it became an
+   oval that cut off the first and last icons. Rounded like one row instead. */
+[data-style="pebble"] webmapx-toolbar[labels] {
+    --webmapx-toolbar-radius: calc(var(--webmapx-hit-size) / 2);
+}
+
 /* studio — crisp, flat, precise. No shadows at all; a firm 1.5px edge and a
    medium radius do the work. */
 [data-style="studio"] {
@@ -660,6 +686,38 @@
    the token are affected; classroom sizes its tiles itself. */
 webmapx-toolbar sl-button > sl-icon {
     font-size: var(--webmapx-control-icon-size, inherit);
+}
+
+/* Labelled rail (`labels: true`), every style: icon and name read as one row
+   of a menu — left-aligned, with space between them. Shoelace centres the
+   label part and lays it out inline, so the icon and the name touched and
+   each row was centred on its own width. classroom draws its tiles itself
+   above, with selectors that outrank these. */
+webmapx-toolbar[labels] sl-button::part(base) {
+    justify-content: flex-start;
+}
+
+webmapx-toolbar[labels] sl-button::part(label) {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--webmapx-space-sm, 0.5rem);
+    padding-inline: var(--webmapx-space-md, 0.75rem) var(--webmapx-space-lg, 1rem);
+}
+
+/* A horizontal labelled rail stacks them instead: the name under the icon,
+   both centred, like a tab bar. Shoelace's line-height is the button height,
+   which would make each line as tall as a whole button. */
+webmapx-toolbar[labels][orientation="horizontal"] sl-button::part(base) {
+    justify-content: center;
+}
+
+webmapx-toolbar[labels][orientation="horizontal"] sl-button::part(label) {
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--webmapx-space-xs, 0.25rem);
+    padding: var(--webmapx-space-sm, 0.5rem) var(--webmapx-space-md, 0.75rem);
+    line-height: 1.2;
 }
 
 /* ════════════════════════════════════════════════════════════════

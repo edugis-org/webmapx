@@ -34,7 +34,7 @@ The data are CC BY 4.0 and derived from the public-domain GEBCO_2026 Grid, whose
    - everything else is transparent, so the basemap shows today's land and lakes (e.g. the Caspian below its +25 m overflow).
 4. Levels worth a name (last glacial maximum, IPCC AR6 2100, Greenland/Antarctica melted) are labelled under the slider.
 
-Closing the panel leaves the layer at the level it was left at, so the map can be measured, queried or printed as the slider set it up. A permalink carries the level (and the age, in time mode): opening the link rebuilds the layer at that level, with the panel closed, in whichever format the opening engine can draw. The legend follows the slider: the classes are titled "Sea", "Dry sea floor" and "As today".
+Closing the panel leaves the layer at the level it was left at, so the map can be measured, queried or printed as the slider set it up. A permalink carries the level (and the age, in time mode): opening the link rebuilds the layer at that level, with the panel closed, in whichever format the opening engine can draw. The legend follows the slider: the classes are titled "Sea", "Dry sea floor" and "As today". A colour or opacity you give one of these in the legend belongs to that state: it stays while you move the slider, and a permalink carries it.
 
 ### Time mode
 
@@ -105,6 +105,7 @@ The archive path after `pmtiles://` is resolved relative to the config file, lik
 | `data` | `string` | `data/sealevel/lambeck2014-approx.json` | Sea level curve (config asset) for time mode; `""` turns time mode off. |
 | `tiles` | `string` | `../data/coastal_zones.pmtiles` | Coastal zones archive (config asset, `pmtiles://` optional). Only used when the map does not already show `layer`. |
 | `geojson` | `string` | `../data/coastal_zones_16m.geojson` | The same zones as GeoJSON (16′), used instead of `tiles` on an engine that cannot read PMTiles. |
+| `transparency` | `number` | `0` | Transparency (0–100, as on the legend slider) of the layer the tool adds, e.g. `65` for 35% opacity. A layer the tool adopts keeps its own. |
 
 An attribute on the element overrides the config section.
 
