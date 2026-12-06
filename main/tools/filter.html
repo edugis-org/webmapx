@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Filter — WebMapX tool</title>
+<meta name="description" content="Shows only the features of a layer that meet your conditions.">
+<link rel="canonical" href="https://webmapx.com/tools/filter.html">
+<link rel="alternate" type="application/json" href="./filter.json">
+<link rel="icon" href="../favicon.png" type="image/png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#f8f8f8;color:#1a1a1a;line-height:1.6}
+a{color:#1b6ec2}
+header{background:#0f1923;color:#fff;padding:2rem 1.5rem}
+header .inner,main{max-width:52rem;margin:0 auto}
+header .crumb{font-size:.85rem;color:#8fa6bd}
+header .crumb a{color:#8fa6bd}
+header h1{font-size:2rem;letter-spacing:-.02em;margin:.4rem 0;display:flex;align-items:center;gap:.55rem}
+.tool-icon{display:inline-flex;align-items:center;flex:none}
+.tool-link{display:inline-flex;align-items:center;gap:.45rem}
+header p{color:#aac;max-width:42rem}
+.badges{margin-top:1rem;display:flex;gap:.5rem;flex-wrap:wrap}
+.badge{font-size:.75rem;border:1px solid #2e4358;color:#cfe0f0;border-radius:99px;padding:.15rem .6rem}
+.mapwrap{max-width:52rem;margin:1.5rem auto;height:26rem;border:1px solid #d8d8d8;border-radius:8px;overflow:hidden;background:#e9e9e9}
+.mapwrap iframe{width:100%;height:100%;border:0;display:block}
+.mapwrap .fallback{padding:2rem;font-size:.9rem;color:#555}
+main{padding:0 1.5rem 4rem}
+section{margin-top:2.5rem}
+/* The tools that exist but have no page yet, listed quietly under their own
+   group rather than in one lump at the bottom: a reader looking for a control
+   should find out there is one, in the place they were already looking. */
+.pending{margin-top:.8rem;font-size:.85rem;color:#666}
+/* One worked example, two pictures and a table. The colours are the tool's own:
+   the first layer neutral, the second layer the accent, the result filled. */
+.io{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;margin-top:1rem}
+.io .arrow{font-size:1.6rem;color:#888;flex:0 0 auto}
+.map-figure{margin:0;flex:0 0 auto}
+.map-figure svg{background:#eef3f7;border:1px solid #d8d8d8;border-radius:4px;display:block}
+.map-figure figcaption{font-size:.75rem;color:#666;margin-top:.25rem}
+svg .a{fill:#c9d6e0;stroke:#7d8f9d;stroke-width:.5}
+svg .ghost{fill:#eceff2;stroke:#dfe4e8;stroke-width:.5}
+svg .b{fill:rgba(217,99,60,.18);stroke:#d9633c;stroke-width:1.2}
+svg .out{fill:rgba(43,108,143,.55);stroke:#1b4a63;stroke-width:.8}
+svg .pt{fill:#1b4a63;stroke:#fff;stroke-width:1}
+table.attrs{font-size:.8rem;margin-top:.6rem;width:auto;border-collapse:collapse}
+table.attrs th,table.attrs td{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}
+table.attrs th{background:#f0f2f4}
+table.attrs td.null{color:#aaa;font-style:italic}
+p.fields{font-size:.85rem;color:#555;margin-top:.8rem}
+.scroll{overflow-x:auto}
+table.matrix{font-size:.8rem;border-collapse:collapse;margin-top:.6rem;width:auto}
+table.matrix th,table.matrix td{border:1px solid #ddd;padding:.25rem .5rem;text-align:center}
+table.matrix th.op{text-align:left;white-space:nowrap;font-weight:600}
+table.matrix th.sub{font-weight:400;color:#666;font-size:.75rem}
+table.matrix thead th{background:#f0f2f4}
+.yes{color:#2f7d4f;font-weight:700}
+.none{color:#999}
+.err{color:#b03030;font-weight:700}
+p.legend{font-size:.85rem;color:#555;margin-top:.6rem}
+.no-geom{width:300px;height:180px;display:flex;align-items:center;justify-content:center;text-align:center;
+  background:#f4f6f8;border:1px dashed #cfd6dc;border-radius:4px;color:#7a848c;font-size:.85rem}
+p.pagenav{font-size:.9rem;margin-top:1.2rem;padding-bottom:.6rem;border-bottom:1px solid #e2e2e2}
+.pending code{background:#ececec;padding:.1em .35em;border-radius:3px}
+h2{font-size:1.3rem;letter-spacing:-.01em;margin-bottom:.6rem}
+p+p,p+ul,p+ol,ul+p,ol+p,pre+p{margin-top:.8rem}
+li{margin-left:1.2rem}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#ececec;padding:.1em .35em;border-radius:3px}
+pre{background:#0f1923;color:#dfe8f0;padding:1rem;border-radius:6px;overflow-x:auto;margin-top:.8rem}
+pre code{background:none;color:inherit;padding:0}
+table{border-collapse:collapse;width:100%;margin-top:.8rem;font-size:.9rem}
+th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid #ddd;vertical-align:top}
+footer{border-top:1px solid #ddd;margin-top:3rem;padding-top:1rem;font-size:.85rem;color:#666}
+@media (prefers-color-scheme:dark){
+ body{background:#12181e;color:#e6ebf0}a{color:#6db8ff}
+ .mapwrap{border-color:#25313d;background:#1a222a}
+ code{background:#222c36}th,td{border-color:#25313d}footer{border-color:#25313d;color:#9aa8b5}
+}
+</style>
+</head>
+<body>
+<header><div class="inner">
+<div class="crumb"><a href="../index.html">WebMapX</a> / <a href="./index.html">Tools</a></div>
+<h1><span class="tool-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" class="bi bi-funnel" viewBox="0 0 16 16" width="1em" height="1em">
+  <path d="M1.5 1.5A.5.5 0 0 1 2 1h12a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-.128.334L10 8.692V13.5a.5.5 0 0 1-.342.474l-3 1A.5.5 0 0 1 6 14.5V8.692L1.628 3.834A.5.5 0 0 1 1.5 3.5zm1 .5v1.308l4.372 4.858A.5.5 0 0 1 7 8.5v5.306l2-.666V8.5a.5.5 0 0 1 .128-.334L13.5 3.308V2z"/>
+</svg></span>Filter</h1>
+<p>Shows only the features of a layer that meet your conditions.</p>
+<div class="badges"><span class="badge">type: filter</span><span class="badge">toolbar</span><span class="badge">stable</span></div>
+</div></header>
+<div class="mapwrap"><iframe loading="lazy" allow="fullscreen" title="Filter demo map"
+     src="../testpages/preview.html?storageKey=webmapx-docs-no-override&config=../config/docs/tools/filter.json"></iframe></div>
+<main><section id="what"><h2>What it does</h2><p>Filter keeps only the features you ask for. Which countries have more than 50 million inhabitants? Which towns have a name that starts with <em>Bad</em>? Choose a layer, write one or more conditions on its attributes, and only the features that meet them stay on the map.</p>
+<p>A condition is an attribute, a test, and a value. The tests depend on what the attribute holds:</p>
+<ul><li><strong>Text</strong>: is, is not, contains, does not contain, starts with, ends with. Capitals make no difference.</li><li><strong>Numbers</strong>: is, is not, is less than, is at most, is more than, is at least.</li><li><strong>Every attribute</strong>: has no value, has a value. A feature without a value never passes a number test.</li></ul>
+<p>With more than one condition, choose whether a feature must meet <strong>all conditions</strong> or <strong>any condition</strong>.</p>
+<p>A filter is a filter: a feature that does not pass is not there, for every tool. Editing, buffer, analysis, and the info tool see only what passes, for as long as the filter is on.</p>
+<p>There are two ways to filter:</p>
+<ul><li><strong>A new layer</strong>, the default. Its name joins the original's and the filter, for example <em>World countries: NAME is Egypt</em>. It holds only the features that pass and looks like the original, which the tool hides. Show the original again in the legend, and remove the new layer there when you no longer need it.</li><li><strong>Filter this layer itself</strong> filters the layer you chose. The features that do not pass are gone from it until you press <strong>Clear</strong>. Another layer that draws the same data is not affected.</li></ul></section>
+<section id="use"><h2>Using it</h2><ol><li>Open Filter and choose a layer.</li><li>Choose an attribute, a test, and a value. The value field suggests values found in the layer, and you can type any other.</li><li>Use <strong>Add condition</strong> for more conditions, and choose <strong>All conditions</strong> or <strong>Any condition</strong>.</li><li>Tick <strong>Filter this layer itself</strong> if you want the layer filtered rather than a new layer.</li><li>Press <strong>Filter</strong>, or press <strong>Enter</strong> in a value field. The panel says how many features match.</li></ol>
+<p><strong>Clear</strong> removes a filter you put on the layer itself. In the panel's layer list, a layer filtered that way shows &quot;(filtered)&quot; after its name.</p>
+<p>Closing the panel leaves the filter on. A permalink keeps it, and so does switching to another map engine.</p></section>
+<section id="embed"><h2>In your own map</h2><p>Add <code>filter</code> to a toolbar. There are no options: the tool works on whatever layers the map shows.</p>
+<p>A filter the layer already has keeps working. The one you add comes on top, so a feature must pass both.</p>
+<p>Not every layer works the same way:</p>
+<ul><li>A <strong>GeoJSON</strong> layer is filtered as a whole, and the panel reports how many of its features match.</li><li>A <strong>tiled</strong> vector layer only offers the attributes and values found in the current view, and the panel says so. It is filtered as it is drawn. Tools read a tiled layer from what is drawn, so they also see only what passes.</li><li>A layer drawn from a <strong>remote style document</strong>, which most vector basemaps are, is not offered: its sub-layers are not in the map's configuration.</li></ul></section>
+<section id="extend"><h2>Extending it</h2><p><code>utils/layer-filter.ts</code> turns the conditions into a MapLibre filter expression and puts it on top of each sub-layer's own filter as <code>[&quot;all&quot;, &lt;own&gt;, &lt;viewer's&gt;]</code>. Removing it again finds that shape and leaves the sub-layer's own filter behind, so nothing has to be stored beside the layer.</p>
+<p>Filtering a GeoJSON layer in place cuts its source data down with <code>setSourceData</code> and keeps the full data for <strong>Clear</strong>. A source that another layer draws from too is split off first, so the filter holds for this layer only. Drawing through the filter alone was not enough: edit, buffer, and analysis read the whole GeoJSON source, so filtering countries to Egypt and then editing brought every country back.</p>
+<p>The permalink records the filter and its mode in the tool's state, and an engine switch replays it. The compare tool replays filters onto its frozen map.</p><table><tr><th>Config <code>type</code></th><td><code>filter</code></td></tr><tr><th>Element</th><td><code>&lt;webmapx-filter-tool&gt;</code></td></tr><tr><th>Placement</th><td>toolbar</td></tr><tr><th>Source</th><td><a href="https://github.com/edugis-org/webmapx/blob/a04b884468a181829218c112990e83209bb67771/src/components/webmapx-filter-tool.ts"><code>src/components/webmapx-filter-tool.ts</code></a><br><a href="https://github.com/edugis-org/webmapx/blob/a04b884468a181829218c112990e83209bb67771/src/utils/layer-filter.ts"><code>src/utils/layer-filter.ts</code></a></td></tr><tr><th>Tests</th><td><a href="https://github.com/edugis-org/webmapx/blob/a04b884468a181829218c112990e83209bb67771/tests/layer-filter.test.ts"><code>tests/layer-filter.test.ts</code></a></td></tr><tr><th>Related</th><td><a href="./layerOverview.html">layerOverview</a>, <a href="./geoprocessing.html">geoprocessing</a>, <a href="./buffer.html">buffer</a>, <a href="./info.html">info</a></td></tr></table></section>
+<footer>Built from webmapx <code>a04b884</code> and configs <code>4310ddc</code>.
+Machine-readable: <a href="./filter.json">filter.json</a>.</footer>
+</main>
+</body>
+</html>

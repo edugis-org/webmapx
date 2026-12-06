@@ -1,0 +1,30 @@
+{
+  "id": "isochrone",
+  "label": "Isochrone",
+  "tagline": "Shows where you can get within a chosen time or distance.",
+  "status": "stable",
+  "element": "webmapx-isochrone-tool",
+  "placement": "toolbar",
+  "configType": "isochrone",
+  "demoConfig": "config/docs/tools/isochrone.json",
+  "configFragment": null,
+  "source": [
+    "src/components/webmapx-isochrone-tool.ts"
+  ],
+  "tests": [
+    "tests/tool-registration.test.ts"
+  ],
+  "related": [
+    "routing",
+    "buffer",
+    "geoprocessing"
+  ],
+  "sections": {
+    "what": "An isochrone is the area you can reach from a point within a given time. Pick a\nplace, choose ten minutes on foot, and the result is the shape you can get to.\n\nIt is more realistic than a simple buffer. A 500 m circle around a station\nassumes you can walk through buildings, across motorways, and over rivers. An\nisochrone follows the network, so it grows along roads and stops at barriers.\n\nRanges can be by **time** or by **distance**, and several can be drawn at once\nas nested bands. The default is four: 5, 10, 15, and 20 minutes, or 1, 2, 5,\nand 10 km. They are shaded from the inside out, which reads as a catchment\nrather than as a single edge.\n\nTwo services answer it, and which modes you get depends on which:\n\n- **Valhalla**: the default. Free, no key. Car, truck, motorcycle, bicycle,\n  pedestrian, and bus. It draws at most four bands per request.\n- **OpenRouteService**: the alternative, offered only when the map has a key\n  for it. Car, truck, bicycle, foot, and wheelchair.\n\nThe wheelchair profile, which only OpenRouteService has, is a different question\nrather than a slower walk: it accounts for kerbs, steps, and surfaces, and its\nshape can differ dramatically from the walking one on the same street.",
+    "use": "1. Open the tool and click a center point on the map.\n2. Choose a mode, a range type, and the ranges you want.\n3. Press **Calculate isochrone**. No route service is called until then. The button is\n   off until there is a center, and while a request is running.\n4. The bands are drawn, each in its own color from the inside out. **Clear**\n   removes them. **Add as map layer** keeps them as a layer to analyze or export.\n\nEach calculation replaces the last. Previous bands are removed before the new\nrequest starts.",
+    "embed": "Add `isochrone` to a toolbar. It works straight away with **Valhalla**, which\nneeds no key. Valhalla is a free community server, and it can be slow or\nunreachable.\n\nTo offer **OpenRouteService** as well, put its key in the map's API key setting\nor as a `{key-openrouteservice}` placeholder in the config, resolved from the\n`apikeys.json` beside the config. The service then appears in the **Service**\nlist. Every visitor shares that one key and its daily quota, which a class\nworking at the same time can use up. That is why Valhalla is the default.",
+    "extend": "Bands are colored by rank, smallest innermost, so minutes and kilometres read\nthe same way. Persisting adds them as an ordinary GeoJSON layer for later use in\nAnalysis.\n\nOpenRouteService is called at `api.heigit.org/openrouteservice`. HeiGIT moved\nthe API there from `api.openrouteservice.org`, which no longer answers. Existing\nkeys work unchanged.\n\nTravel modes are not a shared vocabulary: OpenRouteService says `driving-car`\nwhere Valhalla says `auto`. Resolve the selected mode against the active\nservice before sending the request."
+  },
+  "page": "https://webmapx.com/tools/isochrone.html",
+  "webmapxCommit": "a04b884468a181829218c112990e83209bb67771"
+}

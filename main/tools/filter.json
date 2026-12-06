@@ -1,0 +1,32 @@
+{
+  "id": "filter",
+  "label": "Filter",
+  "tagline": "Shows only the features of a layer that meet your conditions.",
+  "status": "stable",
+  "element": "webmapx-filter-tool",
+  "placement": "toolbar",
+  "configType": "filter",
+  "demoConfig": "config/docs/tools/filter.json",
+  "configFragment": null,
+  "source": [
+    "src/components/webmapx-filter-tool.ts",
+    "src/utils/layer-filter.ts"
+  ],
+  "tests": [
+    "tests/layer-filter.test.ts"
+  ],
+  "related": [
+    "layerOverview",
+    "geoprocessing",
+    "buffer",
+    "info"
+  ],
+  "sections": {
+    "what": "Filter keeps only the features you ask for. Which countries have more than 50\nmillion inhabitants? Which towns have a name that starts with *Bad*? Choose a\nlayer, write one or more conditions on its attributes, and only the features\nthat meet them stay on the map.\n\nA condition is an attribute, a test, and a value. The tests depend on what the\nattribute holds:\n\n- **Text**: is, is not, contains, does not contain, starts with, ends with.\n  Capitals make no difference.\n- **Numbers**: is, is not, is less than, is at most, is more than, is at least.\n- **Every attribute**: has no value, has a value. A feature without a value\n  never passes a number test.\n\nWith more than one condition, choose whether a feature must meet **all\nconditions** or **any condition**.\n\nA filter is a filter: a feature that does not pass is not there, for every\ntool. Editing, buffer, analysis, and the info tool see only what passes, for as\nlong as the filter is on.\n\nThere are two ways to filter:\n\n- **A new layer**, the default. Its name joins the original's and the filter,\n  for example *World countries: NAME is Egypt*. It holds only the features that\n  pass and looks like the original, which the tool hides. Show the original\n  again in the legend, and remove the new layer there when you no longer need\n  it.\n- **Filter this layer itself** filters the layer you chose. The features that\n  do not pass are gone from it until you press **Clear**. Another layer that\n  draws the same data is not affected.",
+    "use": "1. Open Filter and choose a layer.\n2. Choose an attribute, a test, and a value. The value field suggests values\n   found in the layer, and you can type any other.\n3. Use **Add condition** for more conditions, and choose **All conditions** or\n   **Any condition**.\n4. Tick **Filter this layer itself** if you want the layer filtered rather than\n   a new layer.\n5. Press **Filter**, or press **Enter** in a value field. The panel says how\n   many features match.\n\n**Clear** removes a filter you put on the layer itself. In the panel's layer\nlist, a layer filtered that way shows \"(filtered)\" after its name.\n\nClosing the panel leaves the filter on. A permalink keeps it, and so does\nswitching to another map engine.",
+    "embed": "Add `filter` to a toolbar. There are no options: the tool works on whatever\nlayers the map shows.\n\nA filter the layer already has keeps working. The one you add comes on top, so\na feature must pass both.\n\nNot every layer works the same way:\n\n- A **GeoJSON** layer is filtered as a whole, and the panel reports how many of\n  its features match.\n- A **tiled** vector layer only offers the attributes and values found in the\n  current view, and the panel says so. It is filtered as it is drawn. Tools read\n  a tiled layer from what is drawn, so they also see only what passes.\n- A layer drawn from a **remote style document**, which most vector basemaps\n  are, is not offered: its sub-layers are not in the map's configuration.",
+    "extend": "`utils/layer-filter.ts` turns the conditions into a MapLibre filter expression\nand puts it on top of each sub-layer's own filter as `[\"all\", <own>, <viewer's>]`.\nRemoving it again finds that shape and leaves the sub-layer's own filter behind,\nso nothing has to be stored beside the layer.\n\nFiltering a GeoJSON layer in place cuts its source data down with\n`setSourceData` and keeps the full data for **Clear**. A source that another\nlayer draws from too is split off first, so the filter holds for this layer\nonly. Drawing through the filter alone was not enough: edit, buffer, and\nanalysis read the whole GeoJSON source, so filtering countries to Egypt and\nthen editing brought every country back.\n\nThe permalink records the filter and its mode in the tool's state, and an\nengine switch replays it. The compare tool replays filters onto its frozen map."
+  },
+  "page": "https://webmapx.com/tools/filter.html",
+  "webmapxCommit": "a04b884468a181829218c112990e83209bb67771"
+}

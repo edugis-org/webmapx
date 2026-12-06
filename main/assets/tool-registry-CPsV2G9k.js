@@ -1,0 +1,1 @@
+import{Mi as e,ki as t}from"./webmapx-shared-xPBeAnOA.js";export{t as STANDALONE_TAGS,e as TOOL_ELEMENT_TAGS};
