@@ -38,7 +38,9 @@ const KNOWN_KEYS = {
   runtimeMap: ['minZoom', 'maxZoom', 'minPitch', 'maxPitch', 'maxBounds'],
   layerData: ['sources', 'layers', 'attributeMetadata'],
   catalog: ['label', 'tree', 'sources', 'layers'],
-  treeNode: ['label', 'layerId', 'selectionMode', 'selectionGroup', 'allowNone', 'stackOrder', 'checked', 'expanded', 'children', 'separator'],
+  treeNode: ['label', 'layerId', 'selectionMode', 'selectionGroup', 'allowNone', 'stackOrder', 'checked', 'expanded', 'children', 'separator',
+    // A capabilities node: its layers come from a WMS GetCapabilities document.
+    'type', 'url', 'allowedLayers', 'deniedLayers', 'tilecacheUrl'],
   state: ['activeBackground', 'activeLayers', 'activeExclusiveLayers', 'terrainEnabled'],
   stateLayer: ['id', 'ref', 'layerId', 'visible', 'timeState', 'paint', 'layout', 'metadata', 'source', 'type'],
   sourceBase: ['id', 'type', 'attribution'],
@@ -795,6 +797,65 @@ function validateTree(
   });
 }
 
+const CAPABILITIES_NODE_TYPES = ['getcapabilities', 'capabilities'];
+const CAPABILITIES_ONLY_KEYS = ['url', 'allowedLayers', 'deniedLayers', 'tilecacheUrl'];
+
+function isStringOrStringArray(value: unknown): boolean {
+  return typeof value === 'string' || (Array.isArray(value) && value.every((item) => typeof item === 'string'));
+}
+
+/**
+ * Checks the fields of a capabilities node (`type: "getcapabilities"`), which
+ * the layer tree expands into the WMS layers its `url` lists. Returns whether
+ * the node is one.
+ */
+function validateCapabilitiesNode(
+  n: Record<string, unknown>,
+  path: string,
+  errors: ValidationMessage[],
+  warnings: ValidationMessage[]
+): boolean {
+  if (n.type === undefined) {
+    // Without the type the tree ignores these fields: say so rather than let them sit unused.
+    CAPABILITIES_ONLY_KEYS.filter((key) => n[key] !== undefined).forEach((key) => {
+      warnings.push({
+        severity: 'warning',
+        path: `${path}.${key}`,
+        message: `"${key}" only applies to a node with "type": "getcapabilities"`,
+      });
+    });
+    return false;
+  }
+  if (!CAPABILITIES_NODE_TYPES.includes(n.type as string)) {
+    errors.push({
+      severity: 'error',
+      path: `${path}.type`,
+      message: `Tree node "type" must be one of: ${CAPABILITIES_NODE_TYPES.join(', ')}`,
+    });
+    return false;
+  }
+  if (typeof n.url !== 'string' || n.url.length === 0) {
+    errors.push({ severity: 'error', path: `${path}.url`, message: 'A getcapabilities node needs a WMS GetCapabilities "url"' });
+  }
+  (['allowedLayers', 'deniedLayers', 'tilecacheUrl'] as const).forEach((key) => {
+    if (n[key] !== undefined && !isStringOrStringArray(n[key])) {
+      errors.push({
+        severity: 'error',
+        path: `${path}.${key}`,
+        message: `"${key}" must be a string (comma-separated) or an array of strings`,
+      });
+    }
+  });
+  if (n.layerId !== undefined || n.children !== undefined) {
+    warnings.push({
+      severity: 'warning',
+      path,
+      message: 'A getcapabilities node takes its layers from "url"; "layerId" and "children" are ignored',
+    });
+  }
+  return true;
+}
+
 function validateTreeNode(
   node: unknown,
   path: string,
@@ -818,9 +879,12 @@ function validateTreeNode(
     return;
   }
 
-  // Label required on group nodes (no layerId fallback); optional on leaf nodes
+  const isCapabilities = validateCapabilitiesNode(n, path, errors, warnings);
+
+  // Label required on group nodes (no layerId fallback); optional on leaf nodes,
+  // and on a capabilities node, which falls back to its url.
   const isLeaf = typeof n.layerId === 'string' && n.layerId.length > 0;
-  if (!isLeaf && (typeof n.label !== 'string' || n.label.length === 0)) {
+  if (!isLeaf && !isCapabilities && (typeof n.label !== 'string' || n.label.length === 0)) {
     errors.push({ severity: 'error', path: `${path}.label`, message: 'Tree node must have a non-empty "label"' });
   }
 

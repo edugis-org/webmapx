@@ -620,6 +620,30 @@ The `3d` tool can define engine-specific terrain fallback URLs. These URLs are o
 | `allowNone` | boolean | For `single` groups: whether no option may be selected (`false` by default) |
 | `stackOrder` | number | Optional stable rendering slot. Lower renders below higher |
 
+A node can also list the layers of a WMS server instead of naming them one by one. The layers are read from the server's GetCapabilities document the first time the node is opened, and appear directly in the node's parent group:
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `type` | string | `getcapabilities` (or `capabilities`) |
+| `url` | string | The WMS GetCapabilities URL (required) |
+| `allowedLayers` | string or array | WMS layer names to offer, shown in this order; a string is comma-separated. Without it every layer is offered |
+| `deniedLayers` | string or array | WMS layer names to leave out |
+| `tilecacheUrl` | string or array | Fetch tiles from this base URL (one per subdomain) instead of the WMS itself; the GetMap query string is appended |
+| `label` | string | Optional; falls back to the `url` |
+
+```json
+{
+  "label": "Ruimtelijkeplannen",
+  "children": [
+    {
+      "type": "getcapabilities",
+      "url": "https://service.pdok.nl/kadaster/plu/wms/v1_0?request=GetCapabilities&service=WMS",
+      "allowedLayers": ["bestemmingsplangebied", "enkelbestemming", "dubbelbestemming"]
+    }
+  ]
+}
+```
+
 #### Exclusive Overlay Groups (Time-Slice Example)
 
 Exclusive groups are not only for basemaps. They are useful for overlay time slices where exactly one timestamp should be visible.

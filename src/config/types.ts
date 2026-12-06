@@ -342,6 +342,16 @@ export interface TreeNodeConfig {
   children?: TreeNodeConfig[];
   /** When true, renders as a non-interactive section divider label inside a group. */
   separator?: boolean;
+  /** `getcapabilities` (or `capabilities`): the node lists the layers of a WMS GetCapabilities document, loaded on first expand. */
+  type?: 'getcapabilities' | 'capabilities';
+  /** WMS GetCapabilities URL of a capabilities node. */
+  url?: string;
+  /** WMS layer names to offer, in this order; comma-separated string or array. */
+  allowedLayers?: string | string[];
+  /** WMS layer names to leave out; comma-separated string or array. */
+  deniedLayers?: string | string[];
+  /** Base URL(s) tiles are fetched from instead of the WMS itself; the GetMap query string is appended to each. */
+  tilecacheUrl?: string | string[];
 }
 
 export interface CatalogConfig {
