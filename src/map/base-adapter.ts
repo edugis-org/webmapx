@@ -99,8 +99,11 @@ function requestParamsOf(url: string | undefined): Record<string, string> {
 }
 
 const BASE_DRAWABLE_SOURCE_TYPES: ReadonlySet<string> = new Set(['raster', 'geojson']);
-/** Tile archive protocols an engine has to register before a url can use them. */
-const TILE_PROTOCOLS: ReadonlySet<string> = new Set(['pmtiles', 'cog', 'portolan']);
+/**
+ * Tile protocols an engine has to register before a url can use them: archives
+ * read by range request, and `reproject://` tiles in another CRS.
+ */
+const TILE_PROTOCOLS: ReadonlySet<string> = new Set(['pmtiles', 'cog', 'portolan', 'reproject']);
 const NO_TILE_PROTOCOLS: ReadonlySet<string> = new Set();
 const MERCATOR_ONLY: readonly string[] = ['mercator'];
 
@@ -1359,7 +1362,9 @@ export abstract class BaseAdapter {
 
     canDrawSource(source: { type: string; url?: unknown; tiles?: unknown }): boolean {
         if (typeof source?.type !== 'string' || !this.drawableSourceTypes().has(source.type)) return false;
-        const url = Array.isArray(source.url) ? source.url[0] : source.url;
+        // A raw spec names its tiles `tiles` (MapLibre's spelling); a loaded config has them as `url` too.
+        const first = (value: unknown) => (Array.isArray(value) ? value[0] : value);
+        const url = first(source.url) ?? first(source.tiles);
         const protocol = typeof url === 'string' ? /^([a-z][a-z0-9+.-]*):\/\//i.exec(url)?.[1]?.toLowerCase() : undefined;
         return !(protocol && TILE_PROTOCOLS.has(protocol) && !this.tileProtocols().has(protocol));
     }

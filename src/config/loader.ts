@@ -5,6 +5,7 @@ import type { AppConfig, MapAdapterType, MapConfig, RuntimeMapConfig } from './t
 import { validateConfig } from './validator.js';
 import { setApiKeysUrl } from './apikeys';
 import { wfsGetFeatureInfo } from '../map/wfs-requests';
+import { isReprojectUrl, mapReprojectUrlAddresses } from '../map/reproject/reproject-url';
 
 const CONFIG_URL_PARAM = 'config';
 const MAP_ADAPTER_ALIASES: Record<string, MapAdapterType> = {
@@ -65,8 +66,13 @@ function isObject(value: unknown): value is Record<string, unknown> {
  * `pmtiles://`, `cog://`, `geoparquet://` and `portolan://` wrap the file's own URL, so a relative path
  * (`pmtiles://data/zones.pmtiles`) is resolved like any other relative URL
  * and re-wrapped; otherwise its scheme would leave it relative to the page.
+ * `reproject://` holds two addresses — the tile template and, in its fragment, a
+ * TileMatrixSet document — and both are resolved.
  */
 function resolveConfigRelativeUrl(value: string, baseUrl: string): string {
+  if (isReprojectUrl(value)) {
+    return mapReprojectUrlAddresses(value, (address) => resolveConfigRelativeUrl(address, baseUrl));
+  }
   const wrapper = /^(pmtiles|geoparquet|cog|portolan):\/\//.exec(value)?.[0];
   if (wrapper) {
     return `${wrapper}${resolveConfigRelativeUrl(value.slice(wrapper.length), baseUrl)}`;

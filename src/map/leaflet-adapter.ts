@@ -18,6 +18,9 @@ import type { IQueryService } from './IQueryService';
  * The concrete Map implementation for Leaflet.
  * Implements the unified IMap interface by delegating to specialized services.
  */
+/** `reproject://`: tiles in another CRS, warped in the reprojection worker (`leaflet-services/reproject-layer.ts`). */
+const TILE_PROTOCOLS: ReadonlySet<string> = new Set(['reproject']);
+
 export class LeafletAdapter extends BaseAdapter implements IMap {
     public readonly engineId = 'leaflet';
     public readonly engineVersion = leafletVersion;
@@ -28,6 +31,10 @@ export class LeafletAdapter extends BaseAdapter implements IMap {
     private readonly logicalLayerExecutor: DeferredLogicalLayerExecutor;
     private readonly queryExecutor: DeferredQueryService;
     private markerService: MapMarkerService | null = null;
+
+    protected tileProtocols(): ReadonlySet<string> {
+        return TILE_PROTOCOLS;
+    }
 
     constructor() {
         super();

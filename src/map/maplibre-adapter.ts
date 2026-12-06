@@ -4,6 +4,7 @@ import { IMap, IMapCore, ISource, IToolService, ISubMapFactory, LayerInsertOptio
 import { renderMapLibrePrintMap } from './maplibre-services/print-map';
 import * as _ml from 'maplibre-gl';
 import { Protocol as PmtilesProtocol } from 'pmtiles';
+import { reprojectProtocol } from './reproject/maplibre-protocol';
 
 import { BaseAdapter } from './base-adapter';
 import { MapCoreService } from './maplibre-services/MapCoreService';
@@ -30,12 +31,17 @@ _ml.addProtocol('cog', async (params) => {
     return cogProtocol(params);
 });
 
+// `reproject://` raster sources in another CRS, warped in a worker. The protocol
+// module itself is small (url and TileMatrixSet reading): OpenLayers' reprojection
+// code lives in the worker, which is created on the first tile.
+_ml.addProtocol('reproject', (params, abortController) => reprojectProtocol(params, abortController) as any);
+
 /**
  * The concrete Map implementation for MapLibre.
  * Implements the unified IMap interface by delegating to specialized services.
  */
 const VECTOR_CAPABLE_SOURCE_TYPES: ReadonlySet<string> = new Set(['raster', 'geojson', 'vector', 'raster-dem']);
-const PMTILES_PROTOCOL: ReadonlySet<string> = new Set(['pmtiles', 'cog', 'portolan']);
+const PMTILES_PROTOCOL: ReadonlySet<string> = new Set(['pmtiles', 'cog', 'portolan', 'reproject']);
 
 export class MapLibreAdapter extends BaseAdapter implements IMap {
     public readonly engineId = 'maplibre';
@@ -302,7 +308,7 @@ export class MapLibreAdapter extends BaseAdapter implements IMap {
         return VECTOR_CAPABLE_SOURCE_TYPES;
     }
 
-    /** `pmtiles://` and `cog://`, registered with MapLibre at the top of this module. */
+    /** `pmtiles://`, `cog://` and `reproject://`, registered with MapLibre at the top of this module. */
     protected tileProtocols(): ReadonlySet<string> {
         return PMTILES_PROTOCOL;
     }

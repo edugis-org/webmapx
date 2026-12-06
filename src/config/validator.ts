@@ -6,6 +6,7 @@ import {
   UI_FONT_VALUES, UI_PALETTE_VALUES, UI_STYLE_VALUES, UI_THEME_VALUES,
 } from '../utils/appearance.js';
 import { TOOL_PALETTE } from '../utils/tool-accent.js';
+import { isReprojectUrl, parseReprojectUrl } from '../map/reproject/reproject-url.js';
 import { CONFIG_SCHEMA_VERSION, configVersionStatus } from './schema-version.js';
 import {
   STANDALONE_TAGS,
@@ -599,6 +600,7 @@ function validateSources(
       if (!hasStringUrl && !hasUrlArray && !hasTiles) {
         errors.push({ severity: 'error', path: `${path}.url`, message: 'Raster source requires a non-empty "url" (string or string array) or "tiles" array' });
       }
+      validateReprojectSource(s, path, errors, warnings);
       if (s.service !== undefined && !VALID_RASTER_SERVICES.includes(s.service as string)) {
         errors.push({
           severity: 'error',
@@ -660,6 +662,38 @@ function validateSources(
       warnings.push({ severity: 'warning', path, message: 'Source is missing "attribution"' });
     }
   });
+}
+
+/**
+ * A `reproject://` raster: the url must name its TileMatrixSet, and the source
+ * should carry `bounds`, since that is the only thing that keeps an engine from
+ * requesting tiles for every view — the grid of a TMS usually spans far more
+ * than the data (topotijdreis's origin lies 30 000 km west of Amersfoort).
+ */
+function validateReprojectSource(
+  s: Record<string, unknown>,
+  path: string,
+  errors: ValidationMessage[],
+  warnings: ValidationMessage[],
+): void {
+  // `url` and `tiles` may both be present (the loader copies `tiles` into `url`): count each url once.
+  const urls = new Set([s.url, s.tiles].flatMap((value) => (Array.isArray(value) ? value : [value])));
+  const reproject = [...urls].filter((url): url is string => isReprojectUrl(url));
+  if (reproject.length === 0) return;
+  for (const url of reproject) {
+    const target = parseReprojectUrl(url);
+    if (!target) {
+      errors.push({ severity: 'error', path: `${path}.tiles`, message: `"${url}" must name its tile matrix set: reproject://<tile url>#tms=<TileMatrixSet id or url>[&maxlevel=<id>]` });
+    } else if (!/\{z\}/.test(target.template) || !/\{x\}/.test(target.template) || !/\{y\}/.test(target.template)) {
+      errors.push({ severity: 'error', path: `${path}.tiles`, message: `The tile url inside "${url}" needs {z}, {x} and {y} (in the source grid)` });
+    }
+  }
+  if (reproject.length > 1) {
+    warnings.push({ severity: 'warning', path: `${path}.tiles`, message: 'Only the first reproject:// url is used' });
+  }
+  if (s.bounds === undefined) {
+    warnings.push({ severity: 'warning', path: `${path}.bounds`, message: 'A reproject:// source without "bounds" requests tiles for every view, also where it has no data' });
+  }
 }
 
 function validateLayers(

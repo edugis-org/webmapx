@@ -1,0 +1,180 @@
+{
+  "id": "ArcGISRDTopotijdreis",
+  "title": "RD New, ArcGIS 96 dpi scale set, origin of the topotijdreis map caches",
+  "description": "The grid of the topotijdreis Historische_tijdreis_<year> ArcGIS tile caches (MapServer?f=json tileInfo). Not NetherlandsRDNewQuad: level 0 is 3251.2065 m/px (ArcGIS, 96 dpi) instead of 3440.64, and the origin is far west of RD's.",
+  "crs": "http://www.opengis.net/def/crs/EPSG/0/28992",
+  "orderedAxes": [
+    "E",
+    "N"
+  ],
+  "tileMatrices": [
+    {
+      "id": "0",
+      "scaleDenominator": 11611451.794332,
+      "cellSize": 3251.206502413005,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -30515500.0,
+        31112400.0
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 38,
+      "matrixHeight": 38
+    },
+    {
+      "id": "1",
+      "scaleDenominator": 5805725.897166,
+      "cellSize": 1625.6032512065026,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -30515500.0,
+        31112400.0
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 76,
+      "matrixHeight": 76
+    },
+    {
+      "id": "2",
+      "scaleDenominator": 2902862.948583,
+      "cellSize": 812.8016256032513,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -30515500.0,
+        31112400.0
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 152,
+      "matrixHeight": 152
+    },
+    {
+      "id": "3",
+      "scaleDenominator": 1451431.474292,
+      "cellSize": 406.40081280162565,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -30515500.0,
+        31112400.0
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 304,
+      "matrixHeight": 304
+    },
+    {
+      "id": "4",
+      "scaleDenominator": 725715.737146,
+      "cellSize": 203.20040640081282,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -30515500.0,
+        31112400.0
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 608,
+      "matrixHeight": 608
+    },
+    {
+      "id": "5",
+      "scaleDenominator": 362857.868573,
+      "cellSize": 101.60020320040641,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -30515500.0,
+        31112400.0
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 1216,
+      "matrixHeight": 1216
+    },
+    {
+      "id": "6",
+      "scaleDenominator": 181428.934286,
+      "cellSize": 50.800101600203206,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -30515500.0,
+        31112400.0
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 2432,
+      "matrixHeight": 2432
+    },
+    {
+      "id": "7",
+      "scaleDenominator": 90714.467143,
+      "cellSize": 25.400050800101603,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -30515500.0,
+        31112400.0
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 4864,
+      "matrixHeight": 4864
+    },
+    {
+      "id": "8",
+      "scaleDenominator": 45357.233572,
+      "cellSize": 12.700025400050801,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -30515500.0,
+        31112400.0
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 9728,
+      "matrixHeight": 9728
+    },
+    {
+      "id": "9",
+      "scaleDenominator": 22678.616786,
+      "cellSize": 6.350012700025401,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -30515500.0,
+        31112400.0
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 19456,
+      "matrixHeight": 19456
+    },
+    {
+      "id": "10",
+      "scaleDenominator": 11339.308393,
+      "cellSize": 3.1750063500127004,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -30515500.0,
+        31112400.0
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 38912,
+      "matrixHeight": 38912
+    },
+    {
+      "id": "11",
+      "scaleDenominator": 5669.654196,
+      "cellSize": 1.5875031750063502,
+      "cornerOfOrigin": "topLeft",
+      "pointOfOrigin": [
+        -30515500.0,
+        31112400.0
+      ],
+      "tileWidth": 256,
+      "tileHeight": 256,
+      "matrixWidth": 77824,
+      "matrixHeight": 77824
+    }
+  ]
+}
