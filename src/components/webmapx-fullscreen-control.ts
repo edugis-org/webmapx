@@ -17,7 +17,8 @@ export class WebmapxFullscreenControl extends WebmapxBaseTool {
       display: inline-flex;
       pointer-events: auto;
       font-size: var(--webmapx-navigation-font-size, var(--font-size-small, 12px));
-      color: var(--webmapx-navigation-color, var(--color-text-primary, #16202a));
+      /* An icon only, so the palette's icon colour, like the zoom buttons. */
+      color: var(--webmapx-navigation-color, var(--webmapx-icon-color, var(--color-text-primary, #16202a)));
     }
 
     .nav-shell {
