@@ -55,6 +55,12 @@
     --color-primary-hover: #21566f;      /* 8.00:1 */
     --color-primary-soft: #e6f0f5;       /* tinted fill behind selected rows */
     --color-on-primary: #ffffff;         /* text/icon on an accent fill */
+    /* Icons in the chrome — toolbar buttons, the Tools menu, zoom/compass and
+       fullscreen — take the palette's colour, so choosing a palette colours
+       them too. Follows the theme and every palette through --color-primary
+       (measured 4.4–7.7:1 on each palette's rail, above the 3:1 icons need).
+       classroom keeps its coloured tiles: its own toolbar rules outrank this. */
+    --webmapx-icon-color: var(--color-primary);
 
     /* Backgrounds */
     --color-background: #ffffff;
@@ -686,6 +692,13 @@
    the token are affected; classroom sizes its tiles itself. */
 webmapx-toolbar sl-button > sl-icon {
     font-size: var(--webmapx-control-icon-size, inherit);
+}
+
+/* In the palette's colour (--webmapx-icon-color). Not on the active button:
+   that one is filled with the accent and carries its icon in the on-accent
+   colour. classroom's tile rules are more specific and keep its tiles. */
+webmapx-toolbar sl-button:not([variant="primary"]) > sl-icon {
+    color: var(--webmapx-icon-color, inherit);
 }
 
 /* Labelled rail (`labels: true`), every style: icon and name read as one row
