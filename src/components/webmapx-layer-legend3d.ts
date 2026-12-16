@@ -22,7 +22,7 @@ import type { WebmapxClearLayersDialog } from './webmapx-clear-layers-dialog';
 import { buildPermalinkUrl, getMapDomIndex, getConfigUrlForIndex, permalinkStateFrom } from '../utils/permalink';
 import { findActiveComparison } from '../utils/compare-replay';
 import { snapshotMapForPermalink } from '../utils/permalink-state';
-import { sampleLayerFeatures } from '../utils/layer-features';
+import { isViewportLimitedSource, sampleLayerFeatures } from '../utils/layer-features';
 import '@shoelace-style/shoelace/dist/components/icon/icon.js';
 import '@shoelace-style/shoelace/dist/components/icon-button/icon-button.js';
 import '@shoelace-style/shoelace/dist/components/tooltip/tooltip.js';
@@ -1599,13 +1599,15 @@ export class WebmapxLayerLegend3d extends WebmapxBaseTool {
     const title = (runtimeMetadata?.label as string | undefined) ?? fallbackLabel;
     const attribution = runtimeMetadata?.attribution as string | undefined;
     const abstract = runtimeMetadata?.abstract as string | undefined;
-    // A tiled layer whose publisher says how many features it has needs no counting, and the
-    // total says more than what happens to be in view.
+    // The publisher's total, where there is one. What a tiled layer has in view is another
+    // number, and slow to get: only when asked for.
     const total = runtimeMetadata?.featureCount;
     const published = typeof total === 'number' && !runtimeMetadata?.sourceData
       ? `${total.toLocaleString()} ${total === 1 ? 'feature' : 'features'} in total`
       : undefined;
-    this.infoDialog?.open(title, abstract, attribution, published ?? (() => this.getLayerFeatureSummary(layerId, runtimeMetadata)));
+    const count = () => this.getLayerFeatureSummary(layerId, runtimeMetadata);
+    const tiled = this.drawsVectorTiles(layerId, runtimeMetadata);
+    this.infoDialog?.open(title, abstract, attribution, published ?? (tiled ? undefined : count), tiled ? count : undefined);
   }
 
   private handleShowLayerStyle(layerId: string, fallbackLabel: string): void {
@@ -1710,6 +1712,12 @@ export class WebmapxLayerLegend3d extends WebmapxBaseTool {
    * all. A tiled read is what the map has drawn, and the summary says so rather
    * than passing it off as the whole dataset.
    */
+  private drawsVectorTiles(layerId: string, metadata: Record<string, unknown> | undefined): boolean {
+    return getLayerSourceRefs(layerId, metadata).some((candidates) =>
+      candidates.some((sourceId) => this.adapter?.getSourceConfig(sourceId)?.type === 'vector'
+        && isViewportLimitedSource(this.adapter, sourceId)));
+  }
+
   private async getLayerFeatureSummary(
     layerId: string,
     runtimeMetadata: Record<string, unknown> | undefined,
@@ -1723,7 +1731,7 @@ export class WebmapxLayerLegend3d extends WebmapxBaseTool {
     });
     if (!features || features.length === 0) return undefined;
     const summary = summarizeGeoJSON({ type: 'FeatureCollection', features });
-    return complete ? summary : `${summary} — loaded and visible on the map now`;
+    return complete && !this.drawsVectorTiles(layerId, runtimeMetadata) ? summary : `${summary} — loaded and visible on the map now`;
   }
 
   /** Cheap existence check (no coordinate walking) for whether "zoom to layer" should show. */

@@ -37,6 +37,9 @@ export class WebmapxLayerInfoDialog extends LitElement {
 
     private fetchToken = 0;
     private summaryToken = 0;
+    /** Counts what is in view, when that takes long enough to be asked for. */
+    @state() private countInView: (() => Promise<string | undefined>) | null = null;
+    @state() private inView = '';
 
     static styles = [controlSurfaceStyles, topLayerDialogStyles, css`
         :host { display: block; }
@@ -71,7 +74,9 @@ export class WebmapxLayerInfoDialog extends LitElement {
             color: var(--color-text-secondary, #5a6773);
         }
 
-        .feature-summary + .attribution {
+        .feature-summary + .attribution,
+        .count-in-view + .attribution,
+        .feature-summary + .count-in-view {
             margin-top: 0.5rem;
         }
 
@@ -95,15 +100,17 @@ export class WebmapxLayerInfoDialog extends LitElement {
     `];
 
     /**
-     * `featureSummary` may be a function where the answer takes work: a vector-tile layer reads
-     * and measures every feature in view, which froze the page for up to seconds before anything
-     * appeared. It is called once the dialog is on screen.
+     * `featureSummary` may be a function where the answer takes work; it is called once the
+     * dialog is on screen. `countInView` is offered as a button instead: on a vector-tile layer
+     * every feature in view is read and put together again across tile borders, which froze the
+     * page for 3 to 10 seconds on a large screen.
      */
     open(
         title: string,
         abstract: string | undefined,
         attribution?: string,
         featureSummary?: string | (() => Promise<string | undefined>),
+        countInView?: () => Promise<string | undefined>,
     ): void {
         raiseToTopLayer(this);
         this.fetchToken += 1;
@@ -112,6 +119,8 @@ export class WebmapxLayerInfoDialog extends LitElement {
         this.summaryToken += 1;
         this.featureSummary = typeof featureSummary === 'string' ? featureSummary.trim() : '';
         this.summaryPending = typeof featureSummary === 'function';
+        this.countInView = countInView ?? null;
+        this.inView = '';
         const shown = this.dialog?.show();
         if (typeof featureSummary === 'function') void this.summarize(featureSummary, shown, this.summaryToken);
 
@@ -138,6 +147,19 @@ export class WebmapxLayerInfoDialog extends LitElement {
         this.summaryPending = false;
     }
 
+    private async runCountInView(): Promise<void> {
+        const count = this.countInView;
+        if (!count) return;
+        const token = this.summaryToken;
+        this.countInView = null;
+        this.inView = 'Counting features in view…';
+        await this.updateComplete;
+        // Two frames: the text has to be painted before the count occupies the page.
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const result = await count().catch(() => undefined);
+        if (token === this.summaryToken) this.inView = result?.trim() || 'No features in view.';
+    }
+
     close(): void {
         this.dialog?.hide();
     }
@@ -160,7 +182,7 @@ export class WebmapxLayerInfoDialog extends LitElement {
     private renderContent() {
         switch (this.content.kind) {
             case 'none':
-                return this.featureSummary || this.summaryPending
+                return this.featureSummary || this.summaryPending || this.countInView || this.inView
                     ? null
                     : html`<p class="placeholder">No detailed layer information available.</p>`;
             case 'loading':
@@ -177,10 +199,16 @@ export class WebmapxLayerInfoDialog extends LitElement {
                 <sl-dialog label=${this.dialogTitle}
                            @sl-request-close=${(e: Event) => { if ((e as CustomEvent).detail?.source === 'overlay') this.close(); }}>
                     ${this.renderContent()}
-                    ${this.featureSummary || this.summaryPending || this.attribution
+                    ${this.featureSummary || this.summaryPending || this.countInView || this.inView || this.attribution
                         ? html`<div class="layer-meta">
                             ${this.featureSummary || this.summaryPending
                                 ? html`<div class="feature-summary">${this.featureSummary || 'Counting features…'}</div>`
+                                : null}
+                            ${this.countInView
+                                ? html`<sl-button class="count-in-view" size="small" @click=${() => { void this.runCountInView(); }}>Count features in view</sl-button>`
+                                : null}
+                            ${this.inView
+                                ? html`<div class="feature-summary in-view" role="status">${this.inView}</div>`
                                 : null}
                             ${this.attribution
                                 ? html`<div class="attribution"><strong>Attribution:</strong> ${renderAttributionText(this.attribution)}</div>`

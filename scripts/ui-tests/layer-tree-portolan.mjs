@@ -199,17 +199,21 @@ export async function run({ page, engine, baseUrl }) {
     const { featureCount, ...without } = layers[id];
     adapter.store.dispatch({ mapLayers: { ...layers, [id]: without } }, 'UI');
     const unknown = await show(id);
+    await new Promise((resolve) => setTimeout(resolve, 800)); // past the opening animation
+    unknown.reads = reads;
+    dialog.shadowRoot.querySelector('.count-in-view')?.click();
+    const inView = () => dialog.shadowRoot.querySelector('.in-view')?.textContent ?? '';
     const deadline = Date.now() + 5000;
-    while (dialog.summaryPending && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
-    const counted = dialog.shadowRoot.querySelector('.feature-summary')?.textContent;
+    while (!/^\d/.test(inView()) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    const counted = inView();
     dialog.close();
     await new Promise((resolve) => setTimeout(resolve, 500));
     adapter.queryLayerFeatures = read;
     return { known, unknown, counted };
   }, ADRESSEN);
   if (!info.known.open || info.known.reads || !/171\D?543 features in total/.test(info.known.text ?? '')) fail(`info dialog of a counted layer: ${JSON.stringify(info.known)}`);
-  if (!info.unknown.open || info.unknown.reads || !/Counting/.test(info.unknown.text ?? '')) fail(`info dialog waited for the count: ${JSON.stringify(info.unknown)}`);
-  if (!/1 feature/.test(info.counted ?? '')) fail(`the count never came: ${info.counted}`);
+  if (!info.unknown.open || info.unknown.reads) fail(`the info dialog counted without being asked: ${JSON.stringify(info.unknown)}`);
+  if (!/^1 feature.*visible on the map now/.test(info.counted)) fail(`"Count features in view" answered: ${info.counted}`);
 
   await row(ADRESSEN).first().click();
   await until(async () => !(await onMap(ADRESSEN)), 'switching off left the layer on the map');
