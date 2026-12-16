@@ -55,6 +55,7 @@ const catalog = (title, root, ...links) => ({ type: 'Catalog', id: title, title,
 const collection = (title) => ({
   type: 'Collection', id: title, title, license: 'CC0-1.0',
   extent: { spatial: { bbox: [[-180, -85, 180, 85]] } },
+  'table:row_count': 171543,
   links: [{ rel: 'pmtiles', href: './punten.pmtiles', 'pmtiles:layers': ['punten'] }],
   assets: {
     visual: { href: './punten.pmtiles', type: 'application/vnd.pmtiles', roles: ['visual'] },
@@ -165,6 +166,51 @@ export async function run({ page, engine, baseUrl }) {
   await until(async () => (await names()).n > 0, 'the layer is on the map but its tiles do not draw');
   if ((await names()).label !== 'Adressen') fail(`labelled "${(await names()).label}"`);
   if (!(await row(ADRESSEN).last().evaluate((el) => el.checked))) fail('the same layer under the other node is not shown as on');
+
+  // The legend's info dialog: the publisher's total, and open without first reading every
+  // feature in view (which held it back on a layer of large polygons).
+  const info = await page.evaluate(async (id) => {
+    const find = (root, tag) => {
+      for (const el of root.querySelectorAll('*')) {
+        if (el.tagName === tag) return el;
+        const inner = el.shadowRoot && find(el.shadowRoot, tag);
+        if (inner) return inner;
+      }
+      return null;
+    };
+    const adapter = await document.querySelector('webmapx-map').getAdapterAsync();
+    const read = adapter.queryLayerFeatures.bind(adapter);
+    let reads = 0;
+    adapter.queryLayerFeatures = (...args) => { reads += 1; return read(...args); };
+    const legend = find(document, 'WEBMAPX-LAYER-OVERVIEW');
+    const dialog = find(legend.shadowRoot, 'WEBMAPX-LAYER-INFO-DIALOG');
+    const show = async (layerId) => {
+      legend.handleShowLayerInfo(layerId, 'x');
+      await dialog.updateComplete;
+      const result = { open: dialog.shadowRoot.querySelector('sl-dialog').open, reads, text: dialog.shadowRoot.querySelector('.feature-summary')?.textContent };
+      return result;
+    };
+    const known = await show(id);
+    const sl = dialog.shadowRoot.querySelector('sl-dialog');
+    const hidden = new Promise((resolve) => sl.addEventListener('sl-after-hide', resolve, { once: true }));
+    dialog.close();
+    await hidden;
+    const layers = adapter.store.getState().mapLayers;
+    const { featureCount, ...without } = layers[id];
+    adapter.store.dispatch({ mapLayers: { ...layers, [id]: without } }, 'UI');
+    const unknown = await show(id);
+    const deadline = Date.now() + 5000;
+    while (dialog.summaryPending && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    const counted = dialog.shadowRoot.querySelector('.feature-summary')?.textContent;
+    dialog.close();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    adapter.queryLayerFeatures = read;
+    return { known, unknown, counted };
+  }, ADRESSEN);
+  if (!info.known.open || info.known.reads || !/171\D?543 features in total/.test(info.known.text ?? '')) fail(`info dialog of a counted layer: ${JSON.stringify(info.known)}`);
+  if (!info.unknown.open || info.unknown.reads || !/Counting/.test(info.unknown.text ?? '')) fail(`info dialog waited for the count: ${JSON.stringify(info.unknown)}`);
+  if (!/1 feature/.test(info.counted ?? '')) fail(`the count never came: ${info.counted}`);
+
   await row(ADRESSEN).first().click();
   await until(async () => !(await onMap(ADRESSEN)), 'switching off left the layer on the map');
 

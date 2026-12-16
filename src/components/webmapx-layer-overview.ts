@@ -1588,7 +1588,7 @@ export class WebmapxLayerOverview extends WebmapxBaseTool {
     }
   }
 
-  private async handleShowLayerInfo(layerId: string, fallbackLabel: string): Promise<void> {
+  private handleShowLayerInfo(layerId: string, fallbackLabel: string): void {
     // Per webmapx's architecture contract, everything shown here comes from
     // store.mapLayers[layerId] — populated entirely from the `layer` object
     // passed to adapter.addLayer() by registerMapLayer(). No static config
@@ -1598,8 +1598,13 @@ export class WebmapxLayerOverview extends WebmapxBaseTool {
     const title = (runtimeMetadata?.label as string | undefined) ?? fallbackLabel;
     const attribution = runtimeMetadata?.attribution as string | undefined;
     const abstract = runtimeMetadata?.abstract as string | undefined;
-    const featureSummary = await this.getLayerFeatureSummary(layerId, runtimeMetadata);
-    this.infoDialog?.open(title, abstract, attribution, featureSummary);
+    // A tiled layer whose publisher says how many features it has needs no counting, and the
+    // total says more than what happens to be in view.
+    const total = runtimeMetadata?.featureCount;
+    const published = typeof total === 'number' && !runtimeMetadata?.sourceData
+      ? `${total.toLocaleString()} ${total === 1 ? 'feature' : 'features'} in total`
+      : undefined;
+    this.infoDialog?.open(title, abstract, attribution, published ?? (() => this.getLayerFeatureSummary(layerId, runtimeMetadata)));
   }
 
   private handleShowLayerStyle(layerId: string, fallbackLabel: string): void {

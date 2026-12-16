@@ -30,11 +30,13 @@ export class WebmapxLayerInfoDialog extends LitElement {
     @state() private dialogTitle = '';
     @state() private attribution = '';
     @state() private featureSummary = '';
+    @state() private summaryPending = false;
     @state() private content: ContentState = { kind: 'none' };
 
     @query('sl-dialog') private dialog!: SlDialog;
 
     private fetchToken = 0;
+    private summaryToken = 0;
 
     static styles = [controlSurfaceStyles, topLayerDialogStyles, css`
         :host { display: block; }
@@ -92,13 +94,26 @@ export class WebmapxLayerInfoDialog extends LitElement {
         }
     `];
 
-    open(title: string, abstract: string | undefined, attribution?: string, featureSummary?: string): void {
+    /**
+     * `featureSummary` may be a function where the answer takes work: a vector-tile layer reads
+     * and measures every feature in view, which froze the page for up to seconds before anything
+     * appeared. It is called once the dialog is on screen.
+     */
+    open(
+        title: string,
+        abstract: string | undefined,
+        attribution?: string,
+        featureSummary?: string | (() => Promise<string | undefined>),
+    ): void {
         raiseToTopLayer(this);
         this.fetchToken += 1;
         this.dialogTitle = title;
         this.attribution = attribution?.trim() ?? '';
-        this.featureSummary = featureSummary?.trim() ?? '';
-        this.dialog?.show();
+        this.summaryToken += 1;
+        this.featureSummary = typeof featureSummary === 'string' ? featureSummary.trim() : '';
+        this.summaryPending = typeof featureSummary === 'function';
+        const shown = this.dialog?.show();
+        if (typeof featureSummary === 'function') void this.summarize(featureSummary, shown, this.summaryToken);
 
         const trimmed = abstract?.trim();
         if (!trimmed) {
@@ -112,6 +127,15 @@ export class WebmapxLayerInfoDialog extends LitElement {
         }
 
         this.content = { kind: 'html', html: sanitizeAbstractHtml(trimmed) };
+    }
+
+    private async summarize(compute: () => Promise<string | undefined>, shown: Promise<void> | undefined, token: number): Promise<void> {
+        await shown; // after the opening animation, which the work would otherwise stall
+        if (token !== this.summaryToken || !this.dialog?.open) return;
+        const summary = await compute().catch(() => undefined);
+        if (token !== this.summaryToken) return;
+        this.featureSummary = summary?.trim() ?? '';
+        this.summaryPending = false;
     }
 
     close(): void {
@@ -136,7 +160,7 @@ export class WebmapxLayerInfoDialog extends LitElement {
     private renderContent() {
         switch (this.content.kind) {
             case 'none':
-                return this.featureSummary
+                return this.featureSummary || this.summaryPending
                     ? null
                     : html`<p class="placeholder">No detailed layer information available.</p>`;
             case 'loading':
@@ -153,10 +177,10 @@ export class WebmapxLayerInfoDialog extends LitElement {
                 <sl-dialog label=${this.dialogTitle}
                            @sl-request-close=${(e: Event) => { if ((e as CustomEvent).detail?.source === 'overlay') this.close(); }}>
                     ${this.renderContent()}
-                    ${this.featureSummary || this.attribution
+                    ${this.featureSummary || this.summaryPending || this.attribution
                         ? html`<div class="layer-meta">
-                            ${this.featureSummary
-                                ? html`<div class="feature-summary">${this.featureSummary}</div>`
+                            ${this.featureSummary || this.summaryPending
+                                ? html`<div class="feature-summary">${this.featureSummary || 'Counting features…'}</div>`
                                 : null}
                             ${this.attribution
                                 ? html`<div class="attribution"><strong>Attribution:</strong> ${renderAttributionText(this.attribution)}</div>`
