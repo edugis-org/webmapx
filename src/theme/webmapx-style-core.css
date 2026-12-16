@@ -912,22 +912,51 @@ html[data-palette="violet"][data-theme="dark"] {
     --shadow-key: 0 0 0;
 }
 
-/* graphite — near-monochrome with a lime accent, editorial and sharp */
+/* graphite — black on white (white on near-black in dark). It used to carry
+   a lime accent, which made "graphite" anything but grey once icons took the
+   palette's colour. No colour at all now, so the shared palette tints above
+   would only turn every surface grey: here the surfaces stay white and the
+   header band, selection and hover are plain light greys. Icons and the
+   active button are black. */
 html[data-palette="graphite"] {
-    --color-primary: #3f6a0a; --color-on-primary: #fff;
-    --color-surface: #fafafa; --color-surface-rgb: 250 250 250;
-    --color-background-secondary: #f0f0f0;
-    --color-text-primary: #111111; --color-text-secondary: #555555;
-    --color-border: #dddddd; --color-border-light: #e8e8e8;
+    --color-primary: #1a1a1a; --color-on-primary: #ffffff;   /* 17.4:1 on white */
+    --color-primary-hover: #3a3a3a;
+    --color-surface: #ffffff; --color-surface-rgb: 255 255 255;
+    --color-background-secondary: #f4f4f4;
+    --color-text-primary: #111111; --color-text-secondary: #555555;   /* 7.5:1 */
+    --color-border: #d4d4d4; --color-border-light: #e6e6e6;
     --shadow-key: 0 0 0;
+    --webmapx-panel-bg: var(--color-surface);
+    --webmapx-toolbar-bg: var(--color-surface);
+    --webmapx-panel-header-bg: #f4f4f4;
+    --webmapx-panel-header-divider: 1px solid #dddddd;
+    --webmapx-toolbar-separator-color: #e6e6e6;
+    --webmapx-legend-card-border: #dddddd;
+    --color-surface-raised: #f7f7f7;
+    --color-primary-soft: #e8e8e8;
+    --color-background-hover: rgba(0, 0, 0, 0.06);
+    --sl-color-neutral-0: #ffffff;
+    --sl-color-neutral-100: #ededed;
 }
 html[data-palette="graphite"][data-theme="dark"] {
-    --color-primary: #b5f23d; --color-on-primary: #111800;
-    --color-surface: #141414; --color-surface-rgb: 20 20 20;
+    --color-primary: #f2f2f2; --color-on-primary: #111111;
+    --color-primary-hover: #d0d0d0;
+    --color-surface: #121212; --color-surface-rgb: 18 18 18;
     --color-background-secondary: #1c1c1c;
     --color-text-primary: #f2f2f2; --color-text-secondary: #a8a8a8;
-    --color-border: #303030; --color-border-light: #262626;
+    --color-border: #3a3a3a; --color-border-light: #2a2a2a;
     --shadow-key: 0 0 0;
+    --webmapx-panel-bg: var(--color-surface);
+    --webmapx-toolbar-bg: var(--color-surface);
+    --webmapx-panel-header-bg: #1c1c1c;
+    --webmapx-panel-header-divider: 1px solid #2e2e2e;
+    --webmapx-toolbar-separator-color: #2a2a2a;
+    --webmapx-legend-card-border: #333333;
+    --color-surface-raised: #1a1a1a;
+    --color-primary-soft: #2a2a2a;
+    --color-background-hover: rgba(255, 255, 255, 0.08);
+    --sl-color-neutral-0: #121212;
+    --sl-color-neutral-100: #262626;
 }
 
 /* ── Deprecated style aliases ────────────────────────────────────
