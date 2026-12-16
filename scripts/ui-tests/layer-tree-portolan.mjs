@@ -204,7 +204,7 @@ export async function run({ page, engine, baseUrl }) {
     dialog.shadowRoot.querySelector('.count-in-view')?.click();
     const inView = () => dialog.shadowRoot.querySelector('.in-view')?.textContent ?? '';
     const deadline = Date.now() + 5000;
-    while (!/^\d/.test(inView()) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    while (!/\d/.test(inView()) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
     const counted = inView();
     dialog.close();
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -213,7 +213,7 @@ export async function run({ page, engine, baseUrl }) {
   }, ADRESSEN);
   if (!info.known.open || info.known.reads || !/171\D?543 features in total/.test(info.known.text ?? '')) fail(`info dialog of a counted layer: ${JSON.stringify(info.known)}`);
   if (!info.unknown.open || info.unknown.reads) fail(`the info dialog counted without being asked: ${JSON.stringify(info.unknown)}`);
-  if (!/^1 feature.*visible on the map now/.test(info.counted)) fail(`"Count features in view" answered: ${info.counted}`);
+  if (!/1 feature in view/.test(info.counted)) fail(`"Count features in view" answered: ${info.counted}`);
 
   await row(ADRESSEN).first().click();
   await until(async () => !(await onMap(ADRESSEN)), 'switching off left the layer on the map');

@@ -1606,7 +1606,7 @@ export class WebmapxLayerOverview extends WebmapxBaseTool {
       : undefined;
     const count = () => this.getLayerFeatureSummary(layerId, runtimeMetadata);
     const tiled = this.drawsVectorTiles(layerId, runtimeMetadata);
-    this.infoDialog?.open(title, abstract, attribution, published ?? (tiled ? undefined : count), tiled ? count : undefined);
+    this.infoDialog?.open(title, abstract, attribution, published ?? (tiled ? undefined : count), tiled ? () => this.countFeaturesInView(layerId, runtimeMetadata) : undefined);
   }
 
   private handleShowLayerStyle(layerId: string, fallbackLabel: string): void {
@@ -1740,7 +1740,16 @@ export class WebmapxLayerOverview extends WebmapxBaseTool {
     });
     if (!features || features.length === 0) return undefined;
     const summary = summarizeGeoJSON({ type: 'FeatureCollection', features });
-    return complete && !this.drawsVectorTiles(layerId, runtimeMetadata) ? summary : `${summary} — loaded and visible on the map now`;
+    return complete ? summary : `${summary} — loaded and visible on the map now`;
+  }
+
+  private async countFeaturesInView(layerId: string, metadata: Record<string, unknown> | undefined): Promise<string | undefined> {
+    const sourceLayer = typeof metadata?.sourceLayer === 'string' ? metadata.sourceLayer : undefined;
+    const counted = await this.adapter?.countLayerFeatures?.(layerId, sourceLayer ? { sourceLayer } : undefined)
+      ?? { count: (await sampleLayerFeatures(this.adapter, layerId, { sourceLayer })).features?.length ?? 0, joined: false };
+    if (!counted.count) return undefined;
+    const text = `${counted.count.toLocaleString()} ${counted.count === 1 ? 'feature' : 'features'} in view at this zoom`;
+    return counted.joined ? text : `At most ${text} (one that crosses a tile border may count more than once)`;
   }
 
   /** Cheap existence check (no coordinate walking) for whether "zoom to layer" should show. */

@@ -120,18 +120,42 @@ export function normalizeGeometryWrap(geom: GeoJSON.Geometry): GeoJSON.Geometry 
     return { ...geom, coordinates: shiftCoords((geom as any).coordinates, -worlds * 360) } as GeoJSON.Geometry;
 }
 
+/**
+ * The points of a tile that are its own. A tile carries a margin of its neighbours' points, so a
+ * point near an edge arrives once per tile; only the tile it lies in keeps it. Null: none are.
+ */
+function ownPoints(geom: GeoJSON.Point | GeoJSON.MultiPoint, [w, s, e, n]: [number, number, number, number]): GeoJSON.Point | GeoJSON.MultiPoint | null {
+    const hair = 1e-9; // below one step of the tile grid at any zoom
+    // An edge belongs to the tile east or south of it, except at the end of the world.
+    const own = ([x, y]: number[]): boolean => x >= w - hair && (x < e - hair || e >= 180)
+        && y <= n + hair && (y > s + hair || s < -85);
+    if (geom.type === 'Point') return own(geom.coordinates) ? geom : null;
+    const coordinates = geom.coordinates.filter(own);
+    return coordinates.length ? { type: 'MultiPoint', coordinates } : null;
+}
+
+type GeometryKind = 'point' | 'line' | 'polygon' | 'other';
+
+function kindOf(geom: GeoJSON.Geometry): GeometryKind {
+    if (geom.type.endsWith('Point')) return 'point';
+    if (geom.type.endsWith('LineString')) return 'line';
+    return geom.type.endsWith('Polygon') ? 'polygon' : 'other';
+}
+
 /** One feature as it arrived from one tile, with what is known about its identity. */
 interface TilePiece {
     index: number;
     tileKey: string;
     id?: string | number;
     touchesBorder: boolean;
+    kind: GeometryKind;
 }
 
 /**
- * Re-join the pieces a tile grid cut a feature into.
+ * Which pieces are one feature that the tile grid cut up: lists of positions within `pieces`,
+ * one list per feature. Counting needs no more than this; `joinGroup` makes the geometry.
  *
- * The pieces are grouped first and unioned once per group, rather than being
+ * The pieces are grouped first and joined once per group, rather than being
  * merged a pair at a time, because a feature crossing more than two tiles is
  * the normal case and not an exotic one: Russia arrives from an eight-tile
  * world in five pieces, the United States in four, Canada in three. Pairwise
@@ -159,11 +183,11 @@ interface TilePiece {
  *    same tile is two features and is left alone. That guard is what keeps a
  *    layer of same-attribute buildings from fusing into one shape.
  */
-function mergeTilePieces(
-    features: (GeoJSON.Feature | null)[],
+function groupTilePieces(
+    features: GeoJSON.Feature[],
     pieces: TilePiece[],
     sourceLayerOf: string[],
-): void {
+): number[][] {
     // Union-find over the pieces, by position within `pieces`.
     const parent = pieces.map((_, i) => i);
     const find = (i: number): number => {
@@ -179,9 +203,10 @@ function mergeTilePieces(
     };
 
     // --- 1. pieces that touch along a tile edge -----------------------------
-    const border = pieces.map((p, i) => (p.touchesBorder ? i : -1)).filter(i => i >= 0);
+    // Points are never cut in half: each belongs to one tile (`ownPoints`).
+    const border = pieces.map((p, i) => (p.touchesBorder && p.kind !== 'point' ? i : -1)).filter(i => i >= 0);
     if (border.length > 1) {
-        const bboxes = border.map(i => turfBbox(features[pieces[i].index]!));
+        const bboxes = border.map(i => turfBbox(features[pieces[i].index]));
         const index = new Flatbush(bboxes.length);
         for (const [w, s, e, n] of bboxes) index.add(w, s, e, n);
         index.finish();
@@ -194,8 +219,8 @@ function mergeTilePieces(
             for (const b of index.search(w - EDGE_EPSILON, s - EDGE_EPSILON, e + EDGE_EPSILON, n + EDGE_EPSILON)) {
                 if (b <= a) continue;
                 const bi = pieces[border[b]].index;
-                if (sourceLayerOf[ai] !== sourceLayerOf[bi]) continue;
-                if (!propertiesEqual(features[ai]!.properties, features[bi]!.properties)) continue;
+                if (sourceLayerOf[ai] !== sourceLayerOf[bi] || pieces[border[a]].kind !== pieces[border[b]].kind) continue;
+                if (!propertiesEqual(features[ai].properties, features[bi].properties)) continue;
                 join(border[a], border[b]);
             }
         }
@@ -204,14 +229,15 @@ function mergeTilePieces(
     // --- 2. pieces that share an identity, wherever they lie ----------------
     const byIdentity = new Map<string, number[]>();
     for (let i = 0; i < pieces.length; i++) {
-        const feature = features[pieces[i].index]!;
+        const feature = features[pieces[i].index];
+        if (pieces[i].kind === 'point' && pieces[i].id === undefined) continue;
         const identity = pieces[i].id !== undefined
             ? `#${String(pieces[i].id)}`
             : `=${JSON.stringify(feature.properties ?? null)}`;
         // Properties standing in for an id are only trusted when they say
         // something; an empty property bag describes every feature in the layer.
         if (identity === '={}' || identity === '=null') continue;
-        const key = `${sourceLayerOf[pieces[i].index]}|${identity}`;
+        const key = `${sourceLayerOf[pieces[i].index]}|${pieces[i].kind}|${identity}`;
         const group = byIdentity.get(key);
         if (group) group.push(i); else byIdentity.set(key, [i]);
     }
@@ -227,7 +253,6 @@ function mergeTilePieces(
         for (let i = 1; i < group.length; i++) join(group[0], group[i]);
     }
 
-    // --- union each group into one feature ----------------------------------
     const groups = new Map<number, number[]>();
     for (let i = 0; i < pieces.length; i++) {
         const root = find(i);
@@ -235,22 +260,33 @@ function mergeTilePieces(
         if (group) group.push(i); else groups.set(root, [i]);
     }
 
-    for (const group of groups.values()) {
-        if (group.length < 2) continue;
-        const parts = group.map(i => features[pieces[i].index] as GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon>);
+    return [...groups.values()];
+}
+
+/** The geometry of one feature from its pieces. Null when there is no joining them. */
+function joinGroup(parts: GeoJSON.Feature[], kind: GeometryKind): GeoJSON.Feature | null {
+    if (kind === 'polygon') {
         // One union over the whole group. Pieces that do not actually touch stay
         // separate parts of a MultiPolygon, which is what a country in several
         // pieces is; what matters is that they become *one feature* carrying one
         // copy of the attributes.
-        const merged: GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon> | null =
-            turfUnion({ type: 'FeatureCollection', features: parts }) ?? null;
-        if (!merged) continue;
-        const keep = pieces[group[0]].index;
-        merged.properties = features[keep]!.properties;
-        merged.id = features[keep]!.id;
-        features[keep] = merged;
-        for (const i of group.slice(1)) features[pieces[i].index] = null; // absorbed
+        return turfUnion({
+            type: 'FeatureCollection',
+            features: parts as GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon>[],
+        }) ?? null;
     }
+    // Union is for areas only: handed a line it throws, and the whole read was lost with it.
+    if (kind === 'line') {
+        const coordinates = parts.flatMap(({ geometry }) => geometry.type === 'LineString'
+            ? [geometry.coordinates] : (geometry as GeoJSON.MultiLineString).coordinates);
+        return { type: 'Feature', properties: null, geometry: { type: 'MultiLineString', coordinates } };
+    }
+    if (kind === 'point') {
+        const coordinates = parts.flatMap(({ geometry }) => geometry.type === 'Point'
+            ? [geometry.coordinates] : (geometry as GeoJSON.MultiPoint).coordinates);
+        return { type: 'Feature', properties: null, geometry: { type: 'MultiPoint', coordinates } };
+    }
+    return null;
 }
 
 /** Round a bbox so two copies of one feature hash identically despite float noise. */
@@ -269,18 +305,43 @@ function bboxKey(feature: GeoJSON.Feature): string {
  *    of a feature a tile border split, which is a different thing entirely.
  * 3. Clip to the tile bbox, removing MVT over-extension (buffer coordinates
  *    beyond the tile extent).
- * 4. Union back together the pieces a tile border split, matched on equal
+ * 4. Join back together the pieces a tile border split, matched on equal
  *    properties and intersecting bboxes.
  *
  * Steps 3 and 4 apply only to records that carry a `tile`.
  */
 export function assembleTileFeatures(records: TileFeatureRecord[]): GeoJSON.FeatureCollection {
-    if (!records.length) return { type: 'FeatureCollection', features: [] };
+    const { features, pieces, groups } = readPieces(records);
+    const out: (GeoJSON.Feature | null)[] = [...features];
+    for (const group of groups) {
+        if (group.length < 2) continue;
+        const merged = joinGroup(group.map(i => features[pieces[i].index]), pieces[group[0]].kind);
+        if (!merged) continue;
+        const keep = pieces[group[0]].index;
+        merged.properties = features[keep].properties;
+        merged.id = features[keep].id;
+        out[keep] = merged;
+        for (const i of group.slice(1)) out[pieces[i].index] = null; // absorbed
+    }
+    return { type: 'FeatureCollection', features: out.filter((f): f is GeoJSON.Feature => f !== null) };
+}
 
+/**
+ * How many features `assembleTileFeatures` would return, without making their geometry. The
+ * grouping is the same code, so a feature cut up by tile borders counts once here too; the union
+ * it skips is four fifths of the work on a layer of large polygons.
+ */
+export function countTileFeatures(records: TileFeatureRecord[]): number {
+    const { features, pieces, groups } = readPieces(records);
+    return features.length - pieces.length + groups.length;
+}
+
+/** Steps 1 to 3 above, and which of the pieces left belong together. */
+function readPieces(records: TileFeatureRecord[]): { features: GeoJSON.Feature[]; pieces: TilePiece[]; groups: number[][] } {
     const tileCache = new Map<string, [number, number, number, number]>();
     const seen = new Set<string>();
     const pieces: TilePiece[] = [];
-    const features: (GeoJSON.Feature | null)[] = [];
+    const features: GeoJSON.Feature[] = [];
     const sourceLayerOf: string[] = [];
 
     for (const record of records) {
@@ -293,8 +354,13 @@ export function assembleTileFeatures(records: TileFeatureRecord[]): GeoJSON.Feat
 
         if (record.tile) {
             if (!tileCache.has(tileKey)) tileCache.set(tileKey, tileToBbox(record.tile.x, record.tile.y, record.tile.z));
-            const [tw, ts, te, tn] = tileCache.get(tileKey)!;
-            const clipped = clipGeomToBbox(json.geometry, tw, ts, te, tn);
+            const box = tileCache.get(tileKey)!;
+            if (json.geometry.type === 'Point' || json.geometry.type === 'MultiPoint') {
+                const own = ownPoints(json.geometry, box);
+                if (!own) continue;
+                json = { ...json, geometry: own };
+            }
+            const clipped = clipGeomToBbox(json.geometry, ...box);
             if (clipped) json = { ...json, geometry: clipped };
         }
 
@@ -316,6 +382,7 @@ export function assembleTileFeatures(records: TileFeatureRecord[]): GeoJSON.Feat
                 index,
                 tileKey,
                 id: record.id ?? json.id,
+                kind: kindOf(json.geometry),
                 // Touching a tile edge means the feature may continue in the neighbour.
                 touchesBorder: fw <= tw + EDGE_EPSILON || fe >= te - EDGE_EPSILON
                     || fs <= ts + EDGE_EPSILON || fn >= tn - EDGE_EPSILON,
@@ -323,9 +390,5 @@ export function assembleTileFeatures(records: TileFeatureRecord[]): GeoJSON.Feat
         }
     }
 
-    if (pieces.length > 1) {
-        mergeTilePieces(features, pieces, sourceLayerOf);
-    }
-
-    return { type: 'FeatureCollection', features: features.filter((f): f is GeoJSON.Feature => f !== null) };
+    return { features, pieces, groups: groupTilePieces(features, pieces, sourceLayerOf) };
 }

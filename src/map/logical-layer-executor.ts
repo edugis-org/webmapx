@@ -1,5 +1,5 @@
 import type { AnyLayerConfig } from '../config/types';
-import type { ILayerService, ILogicalLayerExecutor, LayerInsertOptions, SourceFeatureQueryOptions, SourceFeatureSample, QueryLayerFeaturesOptions } from './IMapInterfaces';
+import type { ILayerService, ILogicalLayerExecutor, LayerInsertOptions, SourceFeatureQueryOptions, SourceFeatureSample, LayerFeatureCount, QueryLayerFeaturesOptions } from './IMapInterfaces';
 
 type PendingAddRequest = {
     layerConfig: AnyLayerConfig;
@@ -80,6 +80,10 @@ export class DeferredLogicalLayerExecutor implements ILogicalLayerExecutor {
             return this.layerService.queryLayerFeatures(layerId, options);
         }
         return Promise.resolve({ type: 'FeatureCollection', features: [] });
+    }
+
+    countLayerFeatures(layerId: string, options?: QueryLayerFeaturesOptions): Promise<LayerFeatureCount | null> {
+        return this.layerService?.countLayerFeatures?.(layerId, options) ?? Promise.resolve(null);
     }
 
     getLayerSourceLayers(layerId: string): string[] {

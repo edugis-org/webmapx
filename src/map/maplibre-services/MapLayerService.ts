@@ -3,14 +3,14 @@
 import { archiveProtocolOf } from '../archive-urls';
 import { isReprojectUrl } from '../reproject/reproject-url';
 import { reprojectSourceUrl } from '../reproject/maplibre-protocol';
-import { ILayerService, LayerInsertOptions, type SourceFeatureQueryOptions, type SourceFeatureSample, type QueryLayerFeaturesOptions } from '../IMapInterfaces';
+import { ILayerService, LayerInsertOptions, type SourceFeatureQueryOptions, type SourceFeatureSample, type LayerFeatureCount, type QueryLayerFeaturesOptions } from '../IMapInterfaces';
 import { normalizeRawSource } from '../layer-source-utils';
 import type { AnyLayerConfig, StandardLayerConfig, SourceConfig, WMSSourceConfig, SubLayerSpec } from '../../config/types';
 import { MapStateStore } from '../../store/map-state-store';
 import * as maplibregl from 'maplibre-gl';
 import { buildWMSGetMapUrl } from '../../utils/wms-url-builder';
 import type { WarpedMapLayer } from '@allmaps/maplibre';
-import { assembleTileFeatures } from '../vector-tile-features';
+import { assembleTileFeatures, countTileFeatures, type TileFeatureRecord } from '../vector-tile-features';
 
 const OPACITY_PAINT_PROPERTIES: Record<string, string[]> = {
     fill: ['fill-opacity'],
@@ -647,29 +647,44 @@ export class MapLayerService implements ILayerService {
             return { type: 'FeatureCollection', features: [] };
         }
 
-        // Use querySourceFeatures so all loaded tiles are queried, not just rendered viewport.
-        // queryRenderedFeatures misses features near tile borders or outside the viewport center.
         try {
-            let rawFeatures = this.map.queryRenderedFeatures(undefined, { layers: nativeLayerIds });
-            if (options?.sourceLayer) {
-                rawFeatures = rawFeatures.filter(f => f.sourceLayer === options.sourceLayer);
-            }
-            return assembleTileFeatures(rawFeatures.map((mf) => {
-                // `_x/_y/_z` are MapLibre internals holding the *canonical* tile
-                // coords, so a wrapped world copy reports the same tile — which is
-                // exactly what makes it recognisable as a duplicate.
-                const wrapper = mf as unknown as { _x?: number; _y?: number; _z?: number };
-                const hasTile = wrapper._x !== undefined && wrapper._y !== undefined && wrapper._z !== undefined;
-                return {
-                    feature: mf.toJSON() as GeoJSON.Feature,
-                    tile: hasTile ? { z: wrapper._z!, x: wrapper._x!, y: wrapper._y! } : undefined,
-                    sourceLayer: mf.sourceLayer,
-                    id: mf.id,
-                };
-            }));
+            return assembleTileFeatures(this.readTileRecords(nativeLayerIds, options));
         } catch (_) {
             return { type: 'FeatureCollection', features: [] };
         }
+    }
+
+    async countLayerFeatures(layerId: string, options?: QueryLayerFeaturesOptions): Promise<LayerFeatureCount | null> {
+        const nativeLayerIds = this.logicalToNative.get(layerId) ?? [];
+        const sources = nativeLayerIds.map((id) => this.map.getSource(this.nativeLayerToSource.get(id) ?? '')?.type);
+        if (!sources.length || sources.some((type) => type !== 'vector')) return null;
+        return { count: countTileFeatures(this.readTileRecords(nativeLayerIds, options)), joined: true };
+    }
+
+    /** What the map has drawn of a vector-tile layer, one record per feature per tile. */
+    private readTileRecords(nativeLayerIds: string[], options?: QueryLayerFeaturesOptions): TileFeatureRecord[] {
+        const records: TileFeatureRecord[] = [];
+        const seen = new Set<string>();
+        for (const mf of this.map.queryRenderedFeatures(undefined, { layers: nativeLayerIds })) {
+            if (options?.sourceLayer && mf.sourceLayer !== options.sourceLayer) continue;
+            // `_x/_y/_z` are MapLibre internals holding the *canonical* tile
+            // coords, so a wrapped world copy reports the same tile — which is
+            // exactly what makes it recognisable as a duplicate.
+            const wrapper = mf as unknown as { _x?: number; _y?: number; _z?: number; _vectorTileFeature?: { _geometry?: unknown } };
+            const tile = wrapper._x !== undefined && wrapper._y !== undefined && wrapper._z !== undefined
+                ? { z: wrapper._z, x: wrapper._x, y: wrapper._y } : undefined;
+            // A fill and its outline answer with the same feature each. Where its geometry starts
+            // in the tile tells them apart from others before any geometry is read, which is the
+            // expensive part; without it the assembly still drops the duplicate, only later.
+            const start = wrapper._vectorTileFeature?._geometry;
+            if (tile && typeof start === 'number' && start >= 0) {
+                const key = `${mf.source}|${mf.sourceLayer}|${tile.z}/${tile.x}/${tile.y}|${start}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+            }
+            records.push({ feature: mf.toJSON() as GeoJSON.Feature, tile, sourceLayer: mf.sourceLayer, id: mf.id });
+        }
+        return records;
     }
 
     private dedupeSourceFeatures(features: GeoJSON.Feature[]): GeoJSON.Feature[] {

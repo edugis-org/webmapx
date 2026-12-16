@@ -8,7 +8,14 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assembleTileFeatures, normalizeGeometryWrap, type TileFeatureRecord } from '../src/map/vector-tile-features';
+import { assembleTileFeatures as assemble, countTileFeatures, normalizeGeometryWrap, type TileFeatureRecord } from '../src/map/vector-tile-features';
+
+/** Every case here also checks the count: it must equal what the assembly returns. */
+const assembleTileFeatures = (records: TileFeatureRecord[]): GeoJSON.FeatureCollection => {
+    const out = assemble(records);
+    assert.equal(countTileFeatures(records), out.features.length);
+    return out;
+};
 
 const square = (w: number, s: number, e: number, n: number): GeoJSON.Polygon => ({
     type: 'Polygon',
@@ -165,4 +172,30 @@ test('separate features that merely share a tile edge are not fused', () => {
         record(square(30, 10, 40, 20), east, { name: 'same' }, 2),
     ]);
     assert.equal(out.features.length, 2);
+});
+
+test('a line cut by a tile border is one feature, with both parts', () => {
+    // Union is for areas: it threw on a line, and the map then answered with no features at all.
+    const line = (a: number, b: number): GeoJSON.LineString => ({ type: 'LineString', coordinates: [[a, 10], [b, 10]] });
+    const out = assembleTileFeatures([
+        record(line(-10, 0), { z: 1, x: 0, y: 0 }, { road: 'A1' }, 5),
+        record(line(0, 10), { z: 1, x: 1, y: 0 }, { road: 'A1' }, 5),
+        record(line(20, 30), { z: 1, x: 1, y: 0 }, { road: 'A2' }, 6),
+    ]);
+    assert.equal(out.features.length, 2);
+    assert.deepEqual(out.features[0].geometry, { type: 'MultiLineString', coordinates: [[[-10, 10], [0, 10]], [[0, 10], [10, 10]]] });
+    assert.equal(out.features[0].properties?.road, 'A1');
+});
+
+test('a point in the margin of the next tile counts once; alike points stay apart', () => {
+    const west = { z: 1, x: 0, y: 0 }, east = { z: 1, x: 1, y: 0 };
+    const at = (x: number): GeoJSON.Point => ({ type: 'Point', coordinates: [x, 10] });
+    const out = assembleTileFeatures([
+        record(at(0.5), west, { kind: 'tree' }), // the margin copy
+        record(at(0.5), east, { kind: 'tree' }),
+        record(at(0), west, { kind: 'bush' }), // exactly on the border
+        record(at(0), east, { kind: 'bush' }),
+        record(at(-40), west, { kind: 'tree' }), // another tree
+    ]);
+    assert.deepEqual(out.features.map((f) => (f.geometry as GeoJSON.Point).coordinates[0]).sort((a, b) => a - b), [-40, 0, 0.5]);
 });

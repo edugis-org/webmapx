@@ -40,6 +40,13 @@ export interface QueryLayerFeaturesOptions {
     sourceLayer?: string;
 }
 
+/** How many features of a vector-tile layer are in view. */
+export interface LayerFeatureCount {
+    count: number;
+    /** True when a feature cut up by tile borders was counted once. */
+    joined: boolean;
+}
+
 export interface SourceFeatureSample {
     features: GeoJSON.Feature[];
 }
@@ -516,6 +523,10 @@ export interface IMap {
 
     queryLayerFeatures(layerId: string, options?: QueryLayerFeaturesOptions): Promise<GeoJSON.FeatureCollection>;
 
+    /** Counts what `queryLayerFeatures` would return for a vector-tile layer, without building the
+     *  geometry. Absent or null: this engine or source has no shorter way than reading them. */
+    countLayerFeatures?(layerId: string, options?: QueryLayerFeaturesOptions): Promise<LayerFeatureCount | null>;
+
     /** Returns distinct MVT source-layer names used by the native sub-layers of a logical layer.
      *  Empty array for GeoJSON/raster layers. */
     getLayerSourceLayers(layerId: string): string[];
@@ -722,6 +733,10 @@ export interface ILogicalLayerExecutor {
     /** Returns all features for a logical layer (GeoJSON sources) or rendered viewport features (vector tile sources). */
     queryLayerFeatures(layerId: string, options?: QueryLayerFeaturesOptions): Promise<GeoJSON.FeatureCollection>;
 
+    /** Counts what `queryLayerFeatures` would return for a vector-tile layer, without building the
+     *  geometry. Absent or null: this engine or source has no shorter way than reading them. */
+    countLayerFeatures?(layerId: string, options?: QueryLayerFeaturesOptions): Promise<LayerFeatureCount | null>;
+
     /** Returns distinct MVT source-layer names used by this logical layer. Empty array for GeoJSON/raster. */
     getLayerSourceLayers(layerId: string): string[];
 
@@ -785,6 +800,10 @@ export interface ILayerService {
 
     /** Returns all features for a logical layer (GeoJSON sources) or rendered viewport features (vector tile sources). */
     queryLayerFeatures(layerId: string, options?: QueryLayerFeaturesOptions): Promise<GeoJSON.FeatureCollection>;
+
+    /** Counts what `queryLayerFeatures` would return for a vector-tile layer, without building the
+     *  geometry. Absent or null: this engine or source has no shorter way than reading them. */
+    countLayerFeatures?(layerId: string, options?: QueryLayerFeaturesOptions): Promise<LayerFeatureCount | null>;
 
     /** Returns distinct MVT source-layer names used by this logical layer. Empty array for GeoJSON/raster. */
     getLayerSourceLayers(layerId: string): string[];

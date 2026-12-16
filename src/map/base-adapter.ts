@@ -16,7 +16,7 @@ import { MapStateStore } from '../store/map-state-store';
 import { registerMapLayer, unregisterMapLayer, reorderMapLayers } from './map-layer-registry';
 import type { TerrainSourceKind,
     IMapCore, ISource, LayerInsertOptions, LayerRemovalSnapshot, MarkerOptions,
-    NavigationCapabilities, QueryLayerFeaturesOptions, ViewportChangeOptions,
+    LayerFeatureCount, NavigationCapabilities, QueryLayerFeaturesOptions, ViewportChangeOptions,
 } from './IMapInterfaces';
 import type { CompositeStyleLayerConfig, MapStyle } from '../config/types';
 import type { LngLat, Pixel } from '../store/map-events';
@@ -1484,6 +1484,10 @@ export abstract class BaseAdapter {
 
     queryLayerFeatures(layerId: string, options?: QueryLayerFeaturesOptions): Promise<GeoJSON.FeatureCollection> {
         return this.getLogicalLayerExecutor().queryLayerFeatures(layerId, options);
+    }
+
+    countLayerFeatures(layerId: string, options?: QueryLayerFeaturesOptions): Promise<LayerFeatureCount | null> {
+        return this.getLogicalLayerExecutor().countLayerFeatures(layerId, options);
     }
 
     getLayerSourceLayers(layerId: string): string[] {
