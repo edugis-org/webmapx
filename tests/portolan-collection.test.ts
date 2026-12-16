@@ -200,3 +200,14 @@ test('own style: a GeoParquet collection loses source-layer, and no style falls 
     const plain = ownStyleLayers(info, 's', null);
     assert.deepEqual(plain?.layers.map((l) => l.type), ['fill', 'line', 'circle']);
 });
+
+test('row count: the collection, else its data asset, else the PolderGIS name for it', async () => {
+    const count = (collection: object, data: object) => readPortolanCollection({
+        type: 'Collection', id: 'x', ...collection,
+        assets: { data: { href: './x.parquet', type: 'application/vnd.apache.parquet', roles: ['data'], ...data } },
+    }, 'https://lib.example.test/x/collection.json').rowCount;
+    assert.equal(count({ 'table:row_count': 3 }, { 'pg:featureCount': 4 }), 3);
+    assert.equal(count({}, { 'table:row_count': 5 }), 5);
+    assert.equal(count({}, { 'pg:featureCount': 10091097 }), 10091097);
+    assert.equal(count({}, {}), undefined);
+});

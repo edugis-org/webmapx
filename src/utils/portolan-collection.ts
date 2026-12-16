@@ -195,7 +195,11 @@ export function readPortolanCollection(collection: Json, url: string): PortolanC
       return name ? [{ name, type: str(c.type), description: str(c.description) }] : [];
     })
     : [];
-  const rowCount = typeof collection['table:row_count'] === 'number' ? collection['table:row_count'] : undefined;
+  // The table extension's field, on the collection or its data asset; PolderGIS libraries
+  // published before 2026-12-17 only have their own name for it.
+  const counted = withRole('data')?.[1];
+  const rowCount = [collection['table:row_count'], counted?.['table:row_count'], counted?.['pg:featureCount']]
+    .find((n): n is number => typeof n === 'number');
 
   // `visual`: the PMTiles derivative. Its layer names come from the `rel: pmtiles` link.
   let visual: PortolanCollectionInfo['visual'];
