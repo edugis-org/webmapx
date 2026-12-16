@@ -1504,7 +1504,7 @@ export class WebmapxMapElement extends HTMLElement {
       if (!styleLayerInformation || this.hasUnsupportedStyleComponents(styleLayerInformation)) {
         return false;
       }
-      return this.addLogicalLayerInternal(adapter, styleLayerInformation);
+      return this.addLogicalLayerInternal(adapter, styleLayerInformation, options);
     }
 
     const {
@@ -1549,11 +1549,12 @@ export class WebmapxMapElement extends HTMLElement {
     return this.expandStyleBackedLayer({
       id: styleRequestId,
       type: 'style',
+      url: styleUrl ?? undefined, // what expandStyleBackedLayer reads
       metadata: {
         ...metadata,
         styleUrl: styleUrl ?? undefined,
       },
-    });
+    } as AnyLayerConfig);
   }
 
   private toRecord(value: unknown): Record<string, unknown> | null {

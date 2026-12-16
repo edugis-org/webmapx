@@ -716,6 +716,8 @@ Nothing is read until the node is opened or the search box is used. Search then 
 
 Layers are drawn in the publisher's style, as with `portolan://` above. Rasters, map sheet mosaics and tables are listed but cannot be switched on yet when the catalog says what they are (PolderGIS does); other libraries' rasters switch off again when tried. A permalink restores a layer of the library, but only one that the configuration offers.
 
+A catalog may link to catalogs on other hosts. The [Portolan registry](https://registry.portolan-sdi.org) is such a catalog, so one node offers every registered library: `"url": "https://registry.portolan-sdi.org/v0.1/catalogs.json", "load": "on-expand"`. Layers on another host than the node's own `url` are not restored from a permalink: a link must not be able to put any layer of the web on your map.
+
 #### Exclusive Overlay Groups (Time-Slice Example)
 
 Exclusive groups are not only for basemaps. They are useful for overlay time slices where exactly one timestamp should be visible.

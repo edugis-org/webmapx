@@ -7,7 +7,8 @@
 //   has not looked in the others.
 // Also checked: `deniedLayers` on a node naming a folder; switching a layer on draws its
 // tiles; a broken collection turns its switch off again; a raster cannot be switched on; a
-// permalink restores a layer the configuration offers and refuses one it does not.
+// permalink restores a layer the configuration offers and refuses one it does not; the
+// tree itself can add a layer that the catalog links to on another host.
 //
 // Leaflet cannot draw PMTiles: there the rows are listed but disabled.
 import Pbf from 'pbf';
@@ -17,6 +18,7 @@ export const engines = ['maplibre', 'openlayers', 'leaflet'];
 const FIXTURE = '/tests/fixtures/layer-tree-portolan.json';
 const LIB = 'https://lib.example.test/data/';
 const PLAIN = 'https://plain.example.test/';
+const ELSEWHERE = 'https://elsewhere.example.test/x/collection.json';
 const ADRESSEN = `portolan://${LIB}europe/nl/adressen/collection.json`;
 
 /** A PMTiles archive of one tile (z0) with one point in the middle of the world. */
@@ -83,7 +85,9 @@ const DOCS = {
   [`${LIB}europe/nl/catalog.json`]: catalog('Netherlands', '../../catalog.json'),
   [`${LIB}europe/nl/adressen/collection.json`]: collection('Adressen'),
   [`${LIB}europe/nl/adressen/style.json`]: style,
-  [`${PLAIN}catalog.json`]: catalog('Plain library', './catalog.json', link('child', './water/catalog.json', 'Water')),
+  [`${PLAIN}catalog.json`]: catalog('Plain library', './catalog.json', link('child', './water/catalog.json', 'Water'), link('child', ELSEWHERE, 'Elsewhere')),
+  [ELSEWHERE]: collection('Elsewhere'),
+  [ELSEWHERE.replace('collection', 'style')]: style,
   [`${PLAIN}water/catalog.json`]: catalog('Water', '../catalog.json', link('child', './sloten/collection.json', 'Sloten')),
 };
 
@@ -96,11 +100,11 @@ export async function run({ page, engine, baseUrl }) {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   const archive = pmtiles();
-  await page.route(/^https:\/\/(lib|plain)\.example\.test\//, (route) => {
+  await page.route(/^https:\/\/(lib|plain|elsewhere)\.example\.test\//, (route) => {
     const url = route.request().url();
     asked.push(url.replace(LIB, 'lib:').replace(PLAIN, 'plain:'));
     const headers = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range, etag', 'access-control-allow-headers': '*' };
-    if (url.endsWith('/adressen/punten.pmtiles')) {
+    if (/\/(adressen|x)\/punten\.pmtiles$/.test(url)) {
       const [, from, to] = /bytes=(\d+)-(\d+)/.exec(route.request().headers().range ?? '') ?? [null, 0, archive.length - 1];
       const end = Math.min(Number(to), archive.length - 1);
       return route.fulfill({
@@ -245,9 +249,17 @@ export async function run({ page, engine, baseUrl }) {
   await item('Water').click();
   await row(`portolan://${PLAIN}water/sloten/collection.json`).waitFor({ timeout: 15_000 });
 
+  // A catalog may link to another host, as a registry of catalogs does: the tree can switch
+  // that layer on, though a permalink (below) cannot.
+  const stranger = `portolan://${ELSEWHERE}`;
+  await row(stranger).click();
+  await until(() => onMap(stranger), 'a layer of a linked catalog on another host never reached the map');
+  if (!(await isOn(stranger))) fail('that layer is not shown as on');
+  await row(stranger).click();
+  await until(async () => !(await onMap(stranger)), 'switching off left the linked layer on the map');
+
   // A permalink names the collection: restored without opening the tree, but only from a
   // library in the configuration.
-  const stranger = 'portolan://https://elsewhere.example.test/x/collection.json';
   const view = await page.evaluate(async () => {
     const { center, zoom } = (await document.querySelector('webmapx-map').getAdapterAsync()).getViewportState();
     return [...center, zoom, 0, 0];

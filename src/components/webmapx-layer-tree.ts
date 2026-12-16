@@ -1254,8 +1254,10 @@ export class WebmapxLayerTree extends LitElement {
             label: entry.title,
             layerId: id,
             // `layerId` resolves it like a catalog layer (legend role, order). A tree handed over
-            // through the `tree` property is not in the configuration and adds it by its style.
-            layerSpec: { id, styleUrl: id, ...(this.tree.length > 0 ? {} : { layerId: id }) },
+            // through the `tree` property is not in the configuration and adds it by its style, and
+            // so does a collection the catalog links to elsewhere (a registry lists catalogs of
+            // other hosts): by id the map only takes what lies below the node's own address.
+            layerSpec: { id, styleUrl: id, ...(this.tree.length > 0 || !entry.url.startsWith(filter.base) ? {} : { layerId: id }) },
             ...(unavailable ? { unavailable } : {}),
         };
     }
