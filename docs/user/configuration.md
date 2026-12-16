@@ -690,6 +690,32 @@ A node can also list the layers of a WMS server instead of naming them one by on
 }
 ```
 
+A node can also list a whole **Portolan library**, or one folder of it: its folders and layers appear under the node as they are published, so a layer added to the library shows up without a change to the configuration.
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `type` | string | `portolan` |
+| `url` | string | The `catalog.json` of the library, or the `catalog.json` of a folder in it (required; may be relative to the configuration file) |
+| `load` | string | `auto` (default): the whole tree at once when the library has an index, as PolderGIS libraries do, otherwise each folder when it is opened. `all`: always the whole tree; without an index that is one request per folder, up to 200, and folders beyond that are read when opened. `on-expand`: always each folder when it is opened |
+| `allowedLayers` | string or array | Layers and folders to offer; a string is comma-separated. Without it everything is offered |
+| `deniedLayers` | string or array | Layers and folders to leave out; wins over `allowedLayers` |
+| `label` | string | Optional; falls back to the title of the catalog |
+
+```json
+{
+  "label": "Kadaster",
+  "type": "portolan",
+  "url": "https://cdn.edugis.nl/world/europe/netherlands/providers/kadaster/catalog.json",
+  "deniedLayers": ["adressen"]
+}
+```
+
+The two lists use the names in the address, not the titles: the layer at `…/kadaster/adressen/collection.json` is `adressen`. A name matches a layer or folder at any depth; with a `/` it is a path from the catalog the node names (`kadaster/adressen`). Naming a folder covers everything in it. Layers named in `allowedLayers` come in the order of the list; everything else is sorted by title, folders first.
+
+Nothing is read until the node is opened or the search box is used. Search then covers every layer that has been read (title and folder names, not descriptions): with an index, or `load: "all"`, that is the whole library. Otherwise a note under the results says that unopened folders were not searched.
+
+Layers are drawn in the publisher's style, as with `portolan://` above. Rasters, map sheet mosaics and tables are listed but cannot be switched on yet when the catalog says what they are (PolderGIS does); other libraries' rasters switch off again when tried. A permalink restores a layer of the library, but only one that the configuration offers.
+
 #### Exclusive Overlay Groups (Time-Slice Example)
 
 Exclusive groups are not only for basemaps. They are useful for overlay time slices where exactly one timestamp should be visible.

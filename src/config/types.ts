@@ -342,13 +342,18 @@ export interface TreeNodeConfig {
   children?: TreeNodeConfig[];
   /** When true, renders as a non-interactive section divider label inside a group. */
   separator?: boolean;
-  /** `getcapabilities` (or `capabilities`): the node lists the layers of a WMS GetCapabilities document, loaded on first expand. */
-  type?: 'getcapabilities' | 'capabilities';
-  /** WMS GetCapabilities URL of a capabilities node. */
+  /**
+   * `getcapabilities` (or `capabilities`): the node lists the layers of a WMS GetCapabilities
+   * document, loaded on first expand. `portolan`: the folders and layers of a Portolan catalog.
+   */
+  type?: 'getcapabilities' | 'capabilities' | 'portolan';
+  /** WMS GetCapabilities URL, or the `catalog.json` of a Portolan library or of a folder in it. */
   url?: string;
-  /** WMS layer names to offer, in this order; comma-separated string or array. */
+  /** How a portolan node reads its catalog: all at once when it has an index (`auto`), always all, or per opened folder. */
+  load?: 'auto' | 'all' | 'on-expand';
+  /** WMS layer names, or names/paths of Portolan layers and folders, to offer, in this order; comma-separated string or array. */
   allowedLayers?: string | string[];
-  /** WMS layer names to leave out; comma-separated string or array. */
+  /** Names (as in `allowedLayers`) to leave out; comma-separated string or array. */
   deniedLayers?: string | string[];
   /** Base URL(s) tiles are fetched from instead of the WMS itself; the GetMap query string is appended to each. */
   tilecacheUrl?: string | string[];

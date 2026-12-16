@@ -27,6 +27,7 @@ import {
 import { resolveLegendRoleForLayer } from './internal/legend-role-policy';
 import { resolveGeoJSONSources, type MapViewContext, type PagedSourceContinuation } from '../map/geojson-loader';
 import { resolvePortolanSources, portolanTarget, loadPortolanCollection } from '../map/portolan-sources';
+import { nodeOffers } from '../utils/portolan-catalog';
 import { viewBox } from '../map/wfs-requests';
 
 /** The web-mercator world, as far north and south as a map can show. */
@@ -953,10 +954,31 @@ export class WebmapxMapElement extends HTMLElement {
     const layerData = this.layerDataConfig;
     if (!layerData) return null;
 
-    const layer = layerData.layers?.find((entry) => entry.id === layerId);
+    const layer = layerData.layers?.find((entry) => entry.id === layerId) ?? this.portolanNodeLayer(layerId);
     if (!layer) return null;
 
     return { layer };
+  }
+
+  /**
+   * The layer behind an id the tree gave a collection of a `portolan` node: the collection's
+   * own address, `portolan://<collection.json>`. That makes a permalink or a saved start state
+   * restorable without reading the catalog. Only for a collection a node of this configuration
+   * offers: a link must not be able to put any layer of the web on somebody's map.
+   */
+  private portolanNodeLayer(layerId: string): AnyLayerConfig | null {
+    const target = portolanTarget(layerId);
+    if (!target) return null;
+    const offered = (value: unknown): boolean => {
+      if (Array.isArray(value)) return value.some(offered);
+      const record = this.toRecord(value);
+      if (!record) return false;
+      if (record.type === 'portolan' && typeof record.url === 'string') {
+        return nodeOffers(record as Parameters<typeof nodeOffers>[0], target.collectionUrl);
+      }
+      return Object.values(record).some((v) => typeof v === 'object' && offered(v));
+    };
+    return offered(this.config?.tools) ? ({ id: layerId, type: 'style', url: layerId } as AnyLayerConfig) : null;
   }
 
   private resolveResourceUrl(value: string, baseUrl: string): string {
@@ -1627,7 +1649,12 @@ export class WebmapxMapElement extends HTMLElement {
       : [];
     const declared = sources.filter((source): source is SourceConfig =>
       !!source && typeof source === 'object' && typeof (source as { type?: unknown }).type === 'string');
-    if (declared.length === 0) return true;
+    if (declared.length === 0) {
+      // A whole Portolan collection: its sources are known only after reading it, its protocol now.
+      const styleUrl = spec?.styleUrl;
+      return typeof styleUrl !== 'string' || !portolanTarget(styleUrl)
+        || this.isSourceSupportedByActiveEngine({ id: styleUrl, type: 'vector', url: styleUrl } as SourceConfig);
+    }
     return declared.every((source) => this.isSourceSupportedByActiveEngine(source));
   }
 

@@ -16,10 +16,11 @@ import type { WebmapxMapElement } from './webmapx-map';
 import type { IMap } from '../map/IMapInterfaces';
 import type { LayerAddEvent, LayerRemoveEvent } from '../store/map-events';
 import type { DiscoveredLayer } from '../utils/layer-discovery';
+import { notDrawableKind, portolanFilter, readPortolanTree, type PortolanEntry, type PortolanFilter, type PortolanLoad } from '../utils/portolan-catalog';
 import { deriveLayerSwatch, splitLayerTitle, swatchStyle } from '../utils/layer-swatch';
 
 
-type CapsStatus = { status: 'loading' } | { status: 'error'; error: string } | { status: 'loaded'; children: LayerNode[] };
+type CapsStatus = { status: 'loading' } | { status: 'error'; error: string } | { status: 'loaded'; children: LayerNode[]; title?: string };
 
 export interface LayerNode {
     label?: string;
@@ -32,18 +33,29 @@ export interface LayerNode {
     checked?: boolean;
     expanded?: boolean;
     separator?: boolean;
-    /** 'getcapabilities' or 'capabilities' — lazy-loads WMS layers from a GetCapabilities URL */
+    /**
+     * 'getcapabilities' or 'capabilities' — lazy-loads WMS layers from a GetCapabilities URL;
+     * 'portolan' — the folders and layers of a Portolan catalog
+     */
     type?: string;
-    /** WMS GetCapabilities URL (required when type is 'getcapabilities'/'capabilities') */
+    /** WMS GetCapabilities URL, or the catalog.json of a Portolan library or folder (required with a `type`) */
     url?: string;
-    /** WMS layer names to include (whitelist). Comma-separated string or array. */
+    /** How a 'portolan' node reads its catalog (default 'auto'). */
+    load?: PortolanLoad;
+    /** WMS layer names, or names/paths of Portolan layers and folders, to include (whitelist). Comma-separated string or array. */
     allowedLayers?: string | string[];
-    /** WMS layer names to exclude (blacklist). Comma-separated string or array. */
+    /** The same, to exclude (blacklist). Comma-separated string or array. */
     deniedLayers?: string | string[];
     /** Override tile fetch base URL(s) — WMS query string from capabilities is appended to each. */
     tilecacheUrl?: string | string[];
     /** Inline layer payload for nodes discovered from WMS capabilities (not catalog-based). */
     layerSpec?: Record<string, unknown>;
+    /** Why this layer cannot be switched on; shown under its name. */
+    unavailable?: string;
+    /** On a folder the tree made itself from a 'portolan' node: that node's lists, relative to its own catalog. */
+    portolanFilter?: PortolanFilter;
+    /** A folder whose rows are drawn when it is first opened: a library may hold thousands of layers. */
+    drawWhenOpened?: boolean;
 }
 
 type SelectionContext = {
@@ -100,6 +112,8 @@ export class WebmapxLayerTree extends LitElement {
     private readonly nodeByKey = new Map<string, LayerNode>();
     private readonly supportStatusByLayerId = new Map<string, LayerSupportStatus>();
     @state() private readonly capsCache = new Map<string, CapsStatus>();
+    /** Keys of the `drawWhenOpened` folders that have been opened. */
+    private readonly openedFolders = new Set<string>();
     private readonly pendingSupportChecks = new Set<string>();
     private readonly supportQueue: string[] = [];
     private supportChecksInFlight = 0;
@@ -341,6 +355,10 @@ export class WebmapxLayerTree extends LitElement {
         .layer-radio > :not(input) {
             flex: 1;
             min-width: 0;
+        }
+        .search-note {
+            margin: 0.25rem 0.5rem;
+            color: var(--color-text-muted, #6b7681);
         }
         /* The gap under the filter matches the one above it, which is the
            panel's content padding (under the subtitle); a fixed 0.25rem left
@@ -610,8 +628,9 @@ export class WebmapxLayerTree extends LitElement {
     private subscribeToAddLayerFailed(): void {
         this.unsubscribeFromAddLayerFailed();
         this.addLayerFailedHandler = (e: Event) => {
-            const detail = (e as CustomEvent<{ layerId?: string }>).detail;
-            const layerId = detail?.layerId;
+            const detail = (e as CustomEvent<{ layerId?: string; request?: { id?: unknown } }>).detail;
+            const requestId = detail?.request?.id;
+            const layerId = detail?.layerId ?? (typeof requestId === 'string' ? requestId : undefined);
             if (!layerId) return;
             this.uncheckLayerById(layerId);
         };
@@ -674,7 +693,7 @@ export class WebmapxLayerTree extends LitElement {
             if (entry.status !== 'loaded') continue;
             const children = this.mapTreeNodes(entry.children, mapper);
             if (children !== entry.children) {
-                this.capsCache.set(key, { status: 'loaded', children });
+                this.capsCache.set(key, { ...entry, children });
                 changed = true;
             }
         }
@@ -786,6 +805,10 @@ export class WebmapxLayerTree extends LitElement {
 
     private resolveNodeLabel(node: LayerNode): string {
         if (node.label) return node.label;
+        if (this.isPortolanNode(node)) {
+            const entry = this.capsCache.get(this.capsKey(node));
+            return (entry?.status === 'loaded' ? entry.title : undefined) ?? node.url ?? '';
+        }
         if (node.layerId) {
             const info = this.getLayerInformationById(node.layerId);
             const title = (info?.layer as any)?.title;
@@ -808,7 +831,7 @@ export class WebmapxLayerTree extends LitElement {
         const { name, qualifier } = splitLayerTitle(this.resolveNodeLabel(node));
         const layer = node.layerId ? this.getLayerInformationById(node.layerId)?.layer : null;
         const swatch = deriveLayerSwatch(layer ?? node.layerSpec ?? null);
-        const note = disabled ? 'unsupported for current engine' : qualifier;
+        const note = node.unavailable ?? (disabled ? 'unsupported for current engine' : qualifier);
 
         return html`
             <span class="layer-row" title=${qualifier ? `${name} (${qualifier})` : name}>
@@ -930,7 +953,10 @@ export class WebmapxLayerTree extends LitElement {
         let count = 0;
         for (const node of nodes) {
             if (node.separator) continue;
-            if (node.children?.length) {
+            if (this.isPortolanNode(node)) {
+                // How many layers it holds is not known before it is read: enough to search in.
+                count += this.searchThreshold + 1;
+            } else if (node.children?.length) {
                 count += this.countLeaves(node.children);
             } else if (node.layerId) {
                 count += 1;
@@ -955,6 +981,22 @@ export class WebmapxLayerTree extends LitElement {
         for (const node of nodes) {
             if (node.separator) {
                 pendingSeparator = node;
+                continue;
+            }
+
+            if (this.isPortolanNode(node)) {
+                const entry = this.capsCache.get(this.capsKey(node));
+                const label = this.resolveNodeLabel(node);
+                const found = entry?.status === 'loaded' ? this.filterTree(entry.children, query, [...path, label]) : [];
+                // Still being read for this search, failed, or an unopened folder with a matching name.
+                const keep = entry?.status === 'loaded'
+                    ? found.length > 0
+                    : entry !== undefined || [...path, label].join(' ').toLowerCase().includes(query);
+                if (keep) {
+                    if (pendingSeparator) { result.push(pendingSeparator); pendingSeparator = null; }
+                    // As an ordinary group once its content is known, so only what matches is drawn.
+                    result.push(entry?.status === 'loaded' ? { label, children: found, expanded: true } : node);
+                }
                 continue;
             }
 
@@ -1035,6 +1077,7 @@ export class WebmapxLayerTree extends LitElement {
 
     private handleSearchInput(e: Event): void {
         this.searchQuery = (e.target as HTMLInputElement).value;
+        if (this.searchQuery.trim()) this.readPortolanNodesForSearch(this.effectiveTree);
     }
 
     private handleSearchClear(): void {
@@ -1089,7 +1132,8 @@ export class WebmapxLayerTree extends LitElement {
     }
 
     private capsKey(node: LayerNode): string {
-        return `${node.url}||${JSON.stringify(node.allowedLayers ?? [])}||${JSON.stringify(node.deniedLayers ?? [])}`;
+        const load = this.isPortolanNode(node) ? `||${node.load ?? 'auto'}||${JSON.stringify(node.portolanFilter ?? null)}` : '';
+        return `${node.url}||${JSON.stringify(node.allowedLayers ?? [])}||${JSON.stringify(node.deniedLayers ?? [])}${load}`;
     }
 
     private normalizeLayerList(value: string | string[] | undefined): string[] {
@@ -1168,6 +1212,96 @@ export class WebmapxLayerTree extends LitElement {
         this.requestUpdate();
     }
 
+    private isPortolanNode(node: LayerNode): boolean {
+        return node.type === 'portolan' && !!node.url;
+    }
+
+    /** Reads a portolan node's catalog (or folder) once; after a failure, opening it again retries. */
+    private async fetchPortolan(node: LayerNode): Promise<void> {
+        const key = this.capsKey(node);
+        const known = this.capsCache.get(key);
+        if (known && known.status !== 'error') return;
+        this.capsCache.set(key, { status: 'loading' });
+        this.requestUpdate();
+        try {
+            const filter = node.portolanFilter ?? portolanFilter({ ...node, url: node.url! });
+            const get = async (url: string): Promise<unknown> => {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`HTTP ${response.status} reading ${url}`);
+                return response.json();
+            };
+            const tree = await readPortolanTree(node.url!, get, { load: node.load, filter });
+            const children = tree.children.map((entry) => this.portolanEntryNode(entry, filter));
+            this.capsCache.set(key, { status: 'loaded', children, ...(tree.title ? { title: tree.title } : {}) });
+            if (this.adapter) this.syncCheckedLayersFromStore();
+        } catch (e) {
+            this.capsCache.set(key, { status: 'error', error: e instanceof Error ? e.message : String(e) });
+        }
+        this.requestUpdate();
+    }
+
+    private portolanEntryNode(entry: PortolanEntry, filter: PortolanFilter): LayerNode {
+        if (entry.type === 'folder') {
+            return entry.children
+                ? { label: entry.title, drawWhenOpened: true, children: entry.children.map((child) => this.portolanEntryNode(child, filter)) }
+                : { label: entry.title, type: 'portolan', url: entry.url, load: 'on-expand', portolanFilter: filter };
+        }
+        // The collection's address is the layer's id: unique across libraries, the same after
+        // every republication, and enough to restore the layer from a permalink.
+        const id = `portolan://${entry.url}`;
+        const unavailable = notDrawableKind(entry.kind);
+        return {
+            label: entry.title,
+            layerId: id,
+            // `layerId` resolves it like a catalog layer (legend role, order). A tree handed over
+            // through the `tree` property is not in the configuration and adds it by its style.
+            layerSpec: { id, styleUrl: id, ...(this.tree.length > 0 ? {} : { layerId: id }) },
+            ...(unavailable ? { unavailable } : {}),
+        };
+    }
+
+    /** A search covers a whole library where that can be read at once, also one never opened. */
+    private readPortolanNodesForSearch(nodes: LayerNode[]): void {
+        for (const node of nodes) {
+            if (this.isPortolanNode(node)) void this.fetchPortolan(node);
+            else if (node.children?.length) this.readPortolanNodesForSearch(node.children);
+        }
+    }
+
+    /** Whether folders are left that no search has looked in, because nobody opened them yet. */
+    private hasUnreadFolders(nodes: LayerNode[]): boolean {
+        return nodes.some((node) => {
+            if (!this.isPortolanNode(node)) return !!node.children && this.hasUnreadFolders(node.children);
+            const entry = this.capsCache.get(this.capsKey(node));
+            return entry?.status === 'loaded' ? this.hasUnreadFolders(entry.children) : entry?.status !== 'loading';
+        });
+    }
+
+    private renderPortolanNode(node: LayerNode, context: SelectionContext, nodeKey: string): TemplateResult {
+        const entry = this.capsCache.get(this.capsKey(node));
+        // `expanded` in the configuration fires no expand event.
+        if (node.expanded && !entry) queueMicrotask(() => { void this.fetchPortolan(node); });
+        let children: TemplateResult;
+        if (!entry || entry.status === 'loading') {
+            children = html`<sl-tree-item disabled><sl-spinner style="font-size:0.85rem"></sl-spinner> Loading…</sl-tree-item>`;
+        } else if (entry.status === 'error') {
+            children = html`<sl-tree-item disabled style="color:var(--sl-color-danger-600)">⚠ ${entry.error}</sl-tree-item>`;
+        } else if (entry.children.length === 0) {
+            children = html`<sl-tree-item disabled>No layers</sl-tree-item>`;
+        } else {
+            children = html`${entry.children.map((child, i) => this.renderNode(child, context, `${nodeKey}.${i}`))}`;
+        }
+        return html`
+            <sl-tree-item class="group-item" ?expanded=${node.expanded} data-node-key=${nodeKey}
+                @sl-expand=${(e: Event) => { if (e.target === e.currentTarget) void this.fetchPortolan(node); }}>
+                <span @click=${(e: Event) => {
+                    const item = (e.currentTarget as HTMLElement).closest('sl-tree-item') as (HTMLElement & { expanded?: boolean }) | null;
+                    if (item) { item.expanded = !item.expanded; }
+                }} style="cursor:pointer">${this.resolveNodeLabel(node)}</span>
+                ${children}
+            </sl-tree-item>`;
+    }
+
     private isCapsNode(node: LayerNode): boolean {
         return (node.type === 'getcapabilities' || node.type === 'capabilities') && !!node.url;
     }
@@ -1218,6 +1352,7 @@ export class WebmapxLayerTree extends LitElement {
         }
 
         const nodeContext = this.getChildSelectionContext(node, context, nodeKey);
+        if (this.isPortolanNode(node)) return this.renderPortolanNode(node, nodeContext, nodeKey);
         this.nodeByKey.set(nodeKey, node);
 
         // Having a children array is what makes a node a group, even an empty one: a group
@@ -1229,14 +1364,20 @@ export class WebmapxLayerTree extends LitElement {
             const capsChildren = node.children.filter(child => this.isCapsNode(child));
             const fetchCaps = () => { for (const child of capsChildren) void this.fetchCapabilities(child); };
             if (node.expanded && capsChildren.length > 0) queueMicrotask(fetchCaps);
+            // A search result arrives opened.
+            const drawn = !node.drawWhenOpened || node.expanded === true || this.openedFolders.has(nodeKey);
             return html`
                 <sl-tree-item class="group-item" ?expanded=${node.expanded} data-node-key=${nodeKey}
-                    @sl-expand=${(e: Event) => { if (e.target === e.currentTarget) fetchCaps(); }}>
+                    @sl-expand=${(e: Event) => {
+                        if (e.target !== e.currentTarget) return;
+                        if (!drawn) { this.openedFolders.add(nodeKey); this.requestUpdate(); }
+                        fetchCaps();
+                    }}>
                     <span @click=${(e: Event) => {
                         const item = (e.currentTarget as HTMLElement).closest('sl-tree-item') as (HTMLElement & { expanded?: boolean }) | null;
                         if (item) { item.expanded = !item.expanded; }
                     }} style="cursor:pointer">${this.resolveNodeLabel(node)}</span>
-                    ${node.children.map((child, index) => this.isCapsNode(child)
+                    ${!drawn ? html`<sl-tree-item disabled>Loading…</sl-tree-item>` : node.children.map((child, index) => this.isCapsNode(child)
                         ? this.renderCapsLayers(child, nodeContext, `${nodeKey}.${index}`)
                         : this.renderNode(child, nodeContext, `${nodeKey}.${index}`))}
                 </sl-tree-item>
@@ -1247,7 +1388,7 @@ export class WebmapxLayerTree extends LitElement {
             const layerSupportStatus = node.layerSpec
                 ? this.supportOfSpec(node.layerSpec)
                 : this.getSupportStatus(node.layerId);
-            const disabled = layerSupportStatus === 'unsupported';
+            const disabled = layerSupportStatus === 'unsupported' || node.unavailable !== undefined;
             // The label (and the "unsupported" note) is composed by
             // renderLayerLabel, which also derives the swatch.
 
@@ -1393,6 +1534,9 @@ export class WebmapxLayerTree extends LitElement {
             <sl-tree @sl-expand=${this.handleTreeExpand}>
                 ${nodes.map((node, index) => this.renderNode(node, undefined, `${index}`))}
             </sl-tree>
+            ${query && this.hasUnreadFolders(this.effectiveTree) ? html`
+                <p class="search-note" role="status">Folders that have not been opened yet are not searched.</p>
+            ` : html``}
         `;
     }
 }

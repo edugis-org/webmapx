@@ -450,6 +450,10 @@ function normalizeToolsSection(tools: unknown, configUrl: string): Record<string
     if (typeof entry.data === 'string' && entry.data.length > 0) {
       entry.data = resolveConfigRelativeUrl(entry.data, configUrl);
     }
+    // A layer tree node's catalog, so a library can sit beside the config too.
+    if (entry.type === 'portolan' && typeof entry.url === 'string' && entry.url.length > 0) {
+      entry.url = resolveConfigRelativeUrl(entry.url, configUrl);
+    }
     // Every nested list, not only `items`: a tool inside a toolbar, toolbox or
     // menu carries its own section, and a tool offering a choice carries one
     // `data` per option — `tools.deeptime.models[]` is a list of plate models,

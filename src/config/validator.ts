@@ -6,6 +6,7 @@ import {
   UI_FONT_VALUES, UI_PALETTE_VALUES, UI_STYLE_VALUES, UI_THEME_VALUES,
 } from '../utils/appearance.js';
 import { TOOL_PALETTE } from '../utils/tool-accent.js';
+import { PORTOLAN_LOAD_MODES } from '../utils/portolan-catalog.js';
 import { isReprojectUrl, parseReprojectUrl } from '../map/reproject/reproject-url.js';
 import { CONFIG_SCHEMA_VERSION, configVersionStatus } from './schema-version.js';
 import {
@@ -41,7 +42,8 @@ const KNOWN_KEYS = {
   catalog: ['label', 'tree', 'sources', 'layers'],
   treeNode: ['label', 'layerId', 'selectionMode', 'selectionGroup', 'allowNone', 'stackOrder', 'checked', 'expanded', 'children', 'separator',
     // A capabilities node: its layers come from a WMS GetCapabilities document.
-    'type', 'url', 'allowedLayers', 'deniedLayers', 'tilecacheUrl'],
+    // A portolan node: from a Portolan catalog.
+    'type', 'url', 'allowedLayers', 'deniedLayers', 'tilecacheUrl', 'load'],
   state: ['activeBackground', 'activeLayers', 'activeExclusiveLayers', 'terrainEnabled'],
   stateLayer: ['id', 'ref', 'layerId', 'visible', 'timeState', 'paint', 'layout', 'metadata', 'source', 'type'],
   sourceBase: ['id', 'type', 'attribution'],
@@ -832,18 +834,19 @@ function validateTree(
 }
 
 const CAPABILITIES_NODE_TYPES = ['getcapabilities', 'capabilities'];
-const CAPABILITIES_ONLY_KEYS = ['url', 'allowedLayers', 'deniedLayers', 'tilecacheUrl'];
+const SOURCE_NODE_TYPES = [...CAPABILITIES_NODE_TYPES, 'portolan'];
+const SOURCE_NODE_KEYS = ['url', 'allowedLayers', 'deniedLayers', 'tilecacheUrl', 'load'];
 
 function isStringOrStringArray(value: unknown): boolean {
   return typeof value === 'string' || (Array.isArray(value) && value.every((item) => typeof item === 'string'));
 }
 
 /**
- * Checks the fields of a capabilities node (`type: "getcapabilities"`), which
- * the layer tree expands into the WMS layers its `url` lists. Returns whether
- * the node is one.
+ * Checks the fields of a node the layer tree fills from its `url`: the layers of
+ * a WMS (`type: "getcapabilities"`) or of a Portolan catalog (`type: "portolan"`).
+ * Returns whether the node is one.
  */
-function validateCapabilitiesNode(
+function validateSourceNode(
   n: Record<string, unknown>,
   path: string,
   errors: ValidationMessage[],
@@ -851,25 +854,39 @@ function validateCapabilitiesNode(
 ): boolean {
   if (n.type === undefined) {
     // Without the type the tree ignores these fields: say so rather than let them sit unused.
-    CAPABILITIES_ONLY_KEYS.filter((key) => n[key] !== undefined).forEach((key) => {
+    SOURCE_NODE_KEYS.filter((key) => n[key] !== undefined).forEach((key) => {
       warnings.push({
         severity: 'warning',
         path: `${path}.${key}`,
-        message: `"${key}" only applies to a node with "type": "getcapabilities"`,
+        message: `"${key}" only applies to a node with "type": ${key === 'load' ? '"portolan"' : key === 'tilecacheUrl' ? '"getcapabilities"' : '"getcapabilities" or "portolan"'}`,
       });
     });
     return false;
   }
-  if (!CAPABILITIES_NODE_TYPES.includes(n.type as string)) {
+  if (!SOURCE_NODE_TYPES.includes(n.type as string)) {
     errors.push({
       severity: 'error',
       path: `${path}.type`,
-      message: `Tree node "type" must be one of: ${CAPABILITIES_NODE_TYPES.join(', ')}`,
+      message: `Tree node "type" must be one of: ${SOURCE_NODE_TYPES.join(', ')}`,
     });
     return false;
   }
+  const isPortolan = n.type === 'portolan';
   if (typeof n.url !== 'string' || n.url.length === 0) {
-    errors.push({ severity: 'error', path: `${path}.url`, message: 'A getcapabilities node needs a WMS GetCapabilities "url"' });
+    errors.push({
+      severity: 'error',
+      path: `${path}.url`,
+      message: isPortolan
+        ? 'A portolan node needs the "url" of a catalog.json (of a library, or of a folder in it)'
+        : 'A getcapabilities node needs a WMS GetCapabilities "url"',
+    });
+  }
+  if (isPortolan && n.load !== undefined && !(PORTOLAN_LOAD_MODES as readonly unknown[]).includes(n.load)) {
+    errors.push({ severity: 'error', path: `${path}.load`, message: `"load" must be one of: ${PORTOLAN_LOAD_MODES.join(', ')}` });
+  }
+  const unused = isPortolan ? 'tilecacheUrl' : 'load';
+  if (n[unused] !== undefined) {
+    warnings.push({ severity: 'warning', path: `${path}.${unused}`, message: `"${unused}" does nothing on a ${n.type as string} node` });
   }
   (['allowedLayers', 'deniedLayers', 'tilecacheUrl'] as const).forEach((key) => {
     if (n[key] !== undefined && !isStringOrStringArray(n[key])) {
@@ -884,7 +901,7 @@ function validateCapabilitiesNode(
     warnings.push({
       severity: 'warning',
       path,
-      message: 'A getcapabilities node takes its layers from "url"; "layerId" and "children" are ignored',
+      message: `A ${n.type as string} node takes its layers from "url"; "layerId" and "children" are ignored`,
     });
   }
   return true;
@@ -913,12 +930,12 @@ function validateTreeNode(
     return;
   }
 
-  const isCapabilities = validateCapabilitiesNode(n, path, errors, warnings);
+  const fillsItself = validateSourceNode(n, path, errors, warnings);
 
   // Label required on group nodes (no layerId fallback); optional on leaf nodes,
-  // and on a capabilities node, which falls back to its url.
+  // and on a node filled from its url, which falls back to the catalog's title or the url.
   const isLeaf = typeof n.layerId === 'string' && n.layerId.length > 0;
-  if (!isLeaf && !isCapabilities && (typeof n.label !== 'string' || n.label.length === 0)) {
+  if (!isLeaf && !fillsItself && (typeof n.label !== 'string' || n.label.length === 0)) {
     errors.push({ severity: 'error', path: `${path}.label`, message: 'Tree node must have a non-empty "label"' });
   }
 

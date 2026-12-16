@@ -62,7 +62,7 @@ Sharing PolderGIS's read code as a package was considered first. The objection i
    - A source `{ "type": "portolan-catalog", "url": ".../catalog.json" }` in the repository's `sources/` is harvested into one layer per collection, filed under `layers/` by the collection's extent like every other harvested layer, with title, kind (vector/raster/table), licence and attribution. A `pg:index` link, when present, is a shortcut (one request instead of a tree walk); without it the tree is walked, bounded (200 catalogs, cycles skipped). Catalog groups become the layer's group label, not a selection unit.
    - **Live browsing** in the previewer and in `setup.html`'s Repository tab uses the same `lib/portolan.mjs` directly, as "Search a catalogue" does for GeoNetwork — a library published this morning is selectable without waiting for a harvest.
    - A layer's `webmapxConfig` is `{ "type": "style", "url": "portolan://<collection.json>" }`: a reference to the collection, **never to its files**. PolderGIS names data files with a content hash and serves `collection.json` uncached, so the collection always points at the current version; a config naming the PMTiles directly would break at the next republication. This is also why the harvested list may lag a library without the maps going stale: what is in a config is resolved when the map loads.
-   - webmapx itself gets **no catalog panel and no layer-tree node for Portolan**: the selection is the author's, made in `setup.html`, and the end user sees that selection in the ordinary layer tree.
+   - webmapx itself gets **no catalog panel and no layer-tree node for Portolan**: the selection is the author's, made in `setup.html`, and the end user sees that selection in the ordinary layer tree. *(Revised 2026-12-16: there is now a layer-tree node for a whole library or folder, see the addendum.)*
 
 4. **COG as a raster layer type**, independent of Portolan and useful on its own (dropped GeoTIFFs are refused today, `file-sniff.ts`):
    - MapLibre: `cog://` via `@geomatico/maplibre-cog-protocol` (already a dependency, used only for terrain today);
@@ -118,6 +118,16 @@ Its current extensions should stay readable by any Portolan client, webmapx incl
 | Import large files in webmapx itself (PolderGIS's stream route to OPFS, as a copy or as a plugin from the PolderGIS repo) | Technically possible (BAG buildings: ~18 min in Chrome, 1.1 GB PMTiles), but it is publishing work; two tools doing it means two conversion pipelines to keep correct. Users publish with PolderGIS and consume in webmapx |
 | Browse catalogs inside webmapx: a `catalogs` config section listing every collection, or a layer-tree node `type: "portolan"` with `allowedLayers`/`deniedLayers` (as `getcapabilities` does for WMS) | Both put selection at view time. Choosing which layers a map offers is authoring, which `setup.html` and the layer repository already do for every other kind of source; a second, Portolan-only selection mechanism in the viewer would duplicate them. The node remains possible later if a config wants a library's *whole, changing* content |
 | Read PolderGIS `pg:` extras as required | Then webmapx would read only PolderGIS catalogs, not Portolan |
+
+## Addendum 2026-12-16: a library in the layer tree
+
+Point 3 left room for a node "if a config wants a library's *whole, changing* content". The owner wants that: webmapx is being considered as the map of PolderGIS itself, and a library's folders should be browsable without editing a config at every publication. Choosing layers one by one in `setup.html` stays the way to make a lesson map.
+
+- **`{ "type": "portolan", "url": ".../catalog.json" }`** in the tree names a library or a folder of it. `allowedLayers`/`deniedLayers` as on a `getcapabilities` node (owner). Names are those in the address, because a title may change and the address may not.
+- **`load`: `auto`, `all`, `on-expand`.** Not `static`/`dynamic`: the list is read anew at every visit either way; what differs is how much at once. `auto` uses the index where there is one, since that is one small file (measured: 6 layers 6 kB; extrapolated from those entries, 5000 layers about 260 kB compressed). A folder finds the index through its `root` link.
+- **webmapx now walks catalogs**, in `src/utils/portolan-catalog.ts`; point 1 said it never would. The layer repository keeps its own reader: it is import-free JavaScript with another output.
+- **A layer's id is `portolan://<collection.json>`**, so a permalink can restore it without reading the catalog. Only a collection that a node of the configuration offers is accepted; otherwise a link could put any layer of the web on somebody's map.
+- **Not covered:** rasters (step 4 for collections), tables, tile services listed in a library, and layers that are not published.
 
 ## Order of work
 
