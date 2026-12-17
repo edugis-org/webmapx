@@ -1,4 +1,4 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
@@ -114,6 +114,8 @@ export class WebmapxLayerTree extends LitElement {
     @state() private readonly capsCache = new Map<string, CapsStatus>();
     /** Keys of the `drawWhenOpened` folders that have been opened. */
     private readonly openedFolders = new Set<string>();
+    /** Layers whose last switching on failed; the row says why until it is tried again. */
+    private readonly failedLayers = new Set<string>();
     private readonly pendingSupportChecks = new Set<string>();
     private readonly supportQueue: string[] = [];
     private supportChecksInFlight = 0;
@@ -632,7 +634,9 @@ export class WebmapxLayerTree extends LitElement {
             const requestId = detail?.request?.id;
             const layerId = detail?.layerId ?? (typeof requestId === 'string' ? requestId : undefined);
             if (!layerId) return;
+            this.failedLayers.add(layerId);
             this.uncheckLayerById(layerId);
+            this.requestUpdate();
         };
         this.mapHost?.addEventListener('webmapx-addlayer-failed', this.addLayerFailedHandler);
     }
@@ -831,7 +835,11 @@ export class WebmapxLayerTree extends LitElement {
         const { name, qualifier } = splitLayerTitle(this.resolveNodeLabel(node));
         const layer = node.layerId ? this.getLayerInformationById(node.layerId)?.layer : null;
         const swatch = deriveLayerSwatch(layer ?? node.layerSpec ?? null);
-        const note = node.unavailable ?? (disabled ? 'unsupported for current engine' : qualifier);
+        // A switch that only springs back leaves the user guessing: say why under the name.
+        const failed = node.layerId !== undefined && this.failedLayers.has(node.layerId);
+        const reason = node.layerId && (failed || disabled) ? this.mapHost?.getLayerFailure?.(node.layerId) : undefined;
+        const note = node.unavailable ?? reason
+            ?? (disabled ? 'unsupported for current engine' : failed ? 'could not be added to the map' : qualifier);
 
         return html`
             <span class="layer-row" title=${qualifier ? `${name} (${qualifier})` : name}>
@@ -843,7 +851,7 @@ export class WebmapxLayerTree extends LitElement {
                 ></span>
                 <span class="layer-text">
                     <span class="layer-name">${name}</span>
-                    ${note ? html`<span class="layer-qualifier">${note}</span>` : ''}
+                    ${note ? html`<span class="layer-qualifier" role=${failed ? 'status' : nothing}>${note}</span>` : ''}
                 </span>
             </span>
         `;
@@ -1450,6 +1458,7 @@ export class WebmapxLayerTree extends LitElement {
         // Only handle leaf nodes with a layerId
         if (!node.layerId) return;
 
+        this.failedLayers.delete(node.layerId);
         this.setLayerCheckedState(node.layerId, isChecked);
 
         // Inline layer from capabilities: bypass catalog, dispatch directly

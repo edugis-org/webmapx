@@ -20,7 +20,12 @@ import type Tile from 'ol/Tile';
 import type VectorTile from 'ol/VectorTile';
 import type BaseLayer from 'ol/layer/Base';
 import { colorScale } from '@geomatico/maplibre-cog-protocol';
-import { archiveFileUrl, cogColorRamp, type CogColorRamp } from '../archive-urls';
+import DataTile from 'ol/source/DataTile';
+import TileGrid from 'ol/tilegrid/TileGrid';
+import { archiveFileUrl, cogColormap, cogColorRamp, type CogColorRamp } from '../archive-urls';
+import { openCog, readColored } from '../cog/cog-file';
+import { ensureSourceProjection } from '../reproject/ol-grid';
+import type { RasterRender } from '../../utils/raster-colormap';
 
 const archives = new Map<string, PMTiles>();
 
@@ -121,7 +126,9 @@ function rampExpression(ramp: CogColorRamp): unknown[] {
  * image it is (RGB or grey); with one, band 1 is coloured by it and nodata is
  * left transparent, as maplibre-cog-protocol does.
  */
-export function createCogLayer(url: string, options: ArchiveLayerOptions): BaseLayer {
+export async function createCogLayer(url: string, options: ArchiveLayerOptions): Promise<BaseLayer> {
+    const render = cogColormap(url);
+    if (render) return createColormapLayer(archiveFileUrl(url), render, options);
     const ramp = cogColorRamp(url);
     const source = new GeoTIFF({
         sources: [{ url: archiveFileUrl(url) }],
@@ -138,4 +145,39 @@ export function createCogLayer(url: string, options: ArchiveLayerOptions): BaseL
         opacity: options.opacity,
         ...(ramp ? { style: { color: ['case', ['==', ['band', 2], 0], [0, 0, 0, 0], rampExpression(ramp)] } } : {}),
     });
+}
+
+/**
+ * A COG with its values coloured by a table. The tiles are coloured here rather than by a WebGL
+ * style: a table of 256 classes does not fit in a shader expression, and MapLibre's tiles come
+ * from the same code, so both engines show the same colours. The tiles are the file's own, in
+ * its own CRS; OpenLayers reprojects them.
+ */
+async function createColormapLayer(url: string, render: RasterRender, options: ArchiveLayerOptions): Promise<BaseLayer> {
+    const file = await openCog(url);
+    const crs = file.crs ?? 'EPSG:3857';
+    ensureSourceProjection(crs);
+    // Coarsest first, as a tile grid counts. Pixels need not be square, so the width decides.
+    const levels = [...file.levels].reverse();
+    const size = 256;
+    const source = new DataTile({
+        projection: crs,
+        attributions: options.attribution,
+        interpolate: false,
+        wrapX: false,
+        tileGrid: new TileGrid({
+            extent: file.bbox,
+            origin: [file.bbox[0], file.bbox[3]],
+            resolutions: levels.map((l) => l.resolution[0]),
+            tileSizes: levels.map((l) => [size, size * (l.resolution[0] ? l.resolution[1] / l.resolution[0] : 1)]),
+        }),
+        tileSize: [size, size],
+        loader: async (z, x, y) => {
+            const left = x * size;
+            const top = y * size;
+            const rgba = await readColored(file, levels[z], [left, top, left + size, top + size], size, render);
+            return new Uint8Array(rgba?.buffer ?? new ArrayBuffer(size * size * 4));
+        },
+    });
+    return new WebGLTileLayer({ source, minZoom: options.minZoom, maxZoom: options.maxZoom, opacity: options.opacity });
 }

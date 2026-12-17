@@ -127,7 +127,15 @@ Point 3 left room for a node "if a config wants a library's *whole, changing* co
 - **`load`: `auto`, `all`, `on-expand`.** Not `static`/`dynamic`: the list is read anew at every visit either way; what differs is how much at once. `auto` uses the index where there is one, since that is one small file (measured: 6 layers 6 kB; extrapolated from those entries, 5000 layers about 260 kB compressed). A folder finds the index through its `root` link.
 - **webmapx now walks catalogs**, in `src/utils/portolan-catalog.ts`; point 1 said it never would. The layer repository keeps its own reader: it is import-free JavaScript with another output.
 - **A layer's id is `portolan://<collection.json>`**, so a permalink can restore it without reading the catalog. Only a collection that a node of the configuration offers is accepted; otherwise a link could put any layer of the web on somebody's map.
-- **Not covered:** rasters (step 4 for collections), tables, tile services listed in a library, and layers that are not published.
+- **Not covered:** mosaics, tables, tile services listed in a library, and layers that are not published.
+
+## Addendum 2026-12-17: rasters (step 4)
+
+- **A raster collection is drawn from its COG in the colours the collection names**: `pg:renders` (PolderGIS ADR 0015), else the coloured classes of the classification extension, else the released `renders` (`colormap`, `colormap_name` with `rescale`, one band in `bidx`, `nodata`). `pg:look` gives hillshading or the plain image. Composites of several bands and `expression` are not read; an unknown ramp name becomes grey. A `style` asset of a raster collection is not used.
+- **The table travels in the url, `cog://<file>#colormap:<json>`**, beside the library's `#color:` and `#dem`. It passes through every copy of a source config (compare tool, stored definitions), and the legend reads the same table. MapLibre repeats a source's url in each tile request, so it gets a short stand-in.
+- **One reader colours the values for both engines** (`src/map/cog/cog-file.ts`). maplibre-cog-protocol keeps one colour function per file, so two styles of one file could not be on a page together; OpenLayers' WebGL expression does not hold 256 classes.
+- **MapLibre draws Web Mercator COGs only.** `canDrawSource` judges by the source's `crs`, taken from `proj:code` or, without it, from the file. OpenLayers reprojects.
+- **A layer that cannot be switched on says why** under its name in the tree (`webmapx-map.getLayerFailure`): too large without tiles, another projection, not readable. The note goes when the layer is tried again.
 
 ## Order of work
 
@@ -149,7 +157,7 @@ Point 3 left room for a node "if a config wants a library's *whole, changing* co
    - A national dataset's bbox is a rectangle of which the country fills about half, so the majority rule filed Portolan NL's national layers under Europe. A catalog's declared region now wins when the placement lands on one of its ancestors and the layer's centre lies inside it (`withinSourceRegion`); finer placements and world catalogs are untouched.
    - The previewer loads webmapx 0.2 from npm, so its preview map needs a webmapx release with step 1 in it.
 3. `setup.html`: pick Portolan layers in the Repository tab into a config. **Done.** A Portolan row gets a style choice beside **+ Add**: *Publisher style* (one entry per style asset when there are several) writes `{ type: 'style', url: 'portolan://<collection>[#key]' }`; *Own style (editable copy)* reads the collection, copies its default style's layers onto a `portolan://` source inside the layer (`portolanOwnStyle`, `ownStyleLayers`) and drops background and basemap layers the style leans on, saying how many. Both the current `portolan://` and the older bare-URL harvest shape are read (`metadata.portolan.collection`). A row that cannot be added now says why; before, **+ Add** returned silently for any layer without a separate `source`/`layer`.
-4. COG raster layer (MapLibre, OpenLayers), also for dropped GeoTIFFs.
+4. COG raster layer (MapLibre, OpenLayers). **Done (2026-12-17)**, see the addendum; dropped GeoTIFFs not yet.
 5. Style picker over the `style` assets; style override in config.
 6. GeoParquet as full data for info/Analysis; attribute table after PolderGIS ADR 0008; sort indexes.
 7. Mosaics. Optionally the `portolan-registry` as a source of catalogs.

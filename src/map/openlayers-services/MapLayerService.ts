@@ -1100,7 +1100,7 @@ export class MapLayerService implements ILayerService {
             maxZoom: style.maxzoom,
             opacity: this.getLiteralNumberValue((style.paint as any)?.['raster-opacity'], 1),
         };
-        const layer = archiveProtocolOf(url) === 'cog' ? createCogLayer(url, options) : createPmtilesRasterLayer(url, options);
+        const layer = archiveProtocolOf(url) === 'cog' ? await createCogLayer(url, options) : createPmtilesRasterLayer(url, options);
         this.bindDynamicRasterOpacity(layer as any, layerId, (style.paint as any)?.['raster-opacity']);
         (layer as any).__layerId = layerId;
         return layer;

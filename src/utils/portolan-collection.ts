@@ -11,7 +11,12 @@
  * present, otherwise render from source", with one guard of our own: rendering from source
  * means loading the whole GeoParquet into memory, which is only acceptable for a small file.
  * A large collection without a `visual` is not drawn at all rather than freezing the tab.
+ *
+ * A raster is drawn from its COG, coloured as the collection says (`pg:renders`, classes or the
+ * `renders` of STAC's render extension, see `raster-colormap.ts`).
  */
+import { collectionRenders, rampBetween, type NamedRasterRender } from './raster-colormap';
+import { cogColormapUrl } from '../map/archive-urls';
 
 /** Most rows a GeoParquet may have to be drawn from source (loaded whole as GeoJSON). */
 export const MAX_SOURCE_ROWS = 50_000;
@@ -62,8 +67,10 @@ export interface PortolanCollectionInfo {
   thumbnail?: string;
   columns: PortolanColumn[];
   rowCount?: number;
+  /** A raster: its CRS when declared, the ways to colour it (the default first) and what it looks like otherwise. */
+  raster?: { crs?: string; renders: NamedRasterRender[]; look: 'image' | 'hillshade' };
   renderPath: PortolanRenderPath;
-  /** Why the collection cannot be drawn, when `renderPath` is `none` (or `raster`, not yet supported). */
+  /** Why the collection cannot be drawn, when `renderPath` is `none`. */
   notDrawable?: string;
 }
 
@@ -183,6 +190,31 @@ function hasGeometryColumn(collection: Json, columns: PortolanColumn[]): boolean
   return columns.some((c) => /^geometry\b/i.test(c.type ?? ''));
 }
 
+/**
+ * How a raster is drawn. PolderGIS names a look (`pg:look`) unless it is colours by value. One
+ * band of more than 8 bits without either is drawn as grey between its published minimum and
+ * maximum, or else as an elevation model, the rule of PolderGIS's own viewer.
+ */
+function rasterInfo(collection: Json, dataKey: string, data: Json): NonNullable<PortolanCollectionInfo['raster']> {
+  const renders = collectionRenders(collection, dataKey, data);
+  const crs = str(data['proj:code']) ?? str(collection['proj:code']);
+  const named = str(collection['pg:look']);
+  const base = { ...(crs ? { crs } : {}), renders };
+  const chosen = isRecord(collection['pg:renders']) && Object.values(collection['pg:renders']).some((r) => isRecord(r) && r.default === true);
+  if (named && named !== 'values' && !chosen) {
+    return { ...base, renders: renders.map((r) => ({ ...r, isDefault: false })), look: named === 'image' ? 'image' : 'hillshade' };
+  }
+  if (renders.length) return { ...base, renders: renders.map((r, i) => ({ ...r, isDefault: i === 0 })), look: 'image' };
+  const bands = Array.isArray(data.bands) ? data.bands.filter(isRecord) : [];
+  const type = str(bands[0]?.data_type) ?? str(data.data_type);
+  if (bands.length !== 1 || !type || /^u?int8$/.test(type)) return { ...base, look: 'image' };
+  const statistics = isRecord(bands[0].statistics) ? bands[0].statistics : {};
+  const grey = rampBetween('gray', statistics.minimum as number, statistics.maximum as number);
+  return grey
+    ? { ...base, renders: [{ key: 'values', title: 'Values', isDefault: true, render: { ...grey, stored: true } }], look: 'image' }
+    : { ...base, look: 'hillshade' };
+}
+
 /** Reads what a viewer needs from a collection document fetched from `url`. */
 export function readPortolanCollection(collection: Json, url: string): PortolanCollectionInfo {
   const assets = isRecord(collection.assets) ? collection.assets : {};
@@ -237,7 +269,6 @@ export function readPortolanCollection(collection: Json, url: string): PortolanC
     else notDrawable = `too large to draw without map tiles (${rowCount !== undefined ? `${rowCount} rows` : 'size unknown'}); the collection has no PMTiles "visual" asset`;
   } else if (data?.format === 'cog') {
     renderPath = 'raster';
-    notDrawable = 'raster (COG) collections are not supported yet';
   } else {
     notDrawable = data?.format === 'parquet' ? 'a table without geometry' : 'no drawable asset';
   }
@@ -260,8 +291,47 @@ export function readPortolanCollection(collection: Json, url: string): PortolanC
     ...(thumbnail ? { thumbnail } : {}),
     columns,
     ...(rowCount !== undefined ? { rowCount } : {}),
+    ...(renderPath === 'raster' && dataAsset ? { raster: rasterInfo(collection, dataAsset[0], dataAsset[1]) } : {}),
     renderPath,
     ...(notDrawable ? { notDrawable } : {}),
+  };
+}
+
+/** The colours a raster is drawn with: the named ones, else the default; undefined when it is drawn in another look. */
+export function chosenRender(info: PortolanCollectionInfo, key?: string): NamedRasterRender | undefined {
+  const renders = info.raster?.renders ?? [];
+  return renders.find((r) => r.key === key) ?? renders.find((r) => r.isDefault);
+}
+
+/** The source a raster collection is drawn from: its COG, coloured, or as an elevation model. */
+export function rasterSource(info: PortolanCollectionInfo, key?: string): Json | null {
+  if (info.renderPath !== 'raster' || !info.raster || !info.data) return null;
+  const render = chosenRender(info, key);
+  const shaded = !render && info.raster.look === 'hillshade';
+  return {
+    type: shaded ? 'raster-dem' : 'raster',
+    url: render ? cogColormapUrl(info.data.href, render.render) : `cog://${info.data.href}${shaded ? '#dem' : ''}`,
+    ...(shaded ? { encoding: 'mapbox' } : {}),
+    ...(info.raster.crs ? { crs: info.raster.crs } : {}),
+    ...(info.attribution ? { attribution: info.attribution } : {}),
+  };
+}
+
+/** A raster collection as a style of one layer. Classes are not blended into each other. */
+export function rasterStyle(info: PortolanCollectionInfo, key?: string): Json | null {
+  const source = rasterSource(info, key);
+  if (!source) return null;
+  const render = chosenRender(info, key);
+  const classed = render && render.render.type !== 'interpolate';
+  return {
+    version: 8,
+    sources: { data: source },
+    layers: [{
+      id: 'data',
+      type: source.type === 'raster-dem' ? 'hillshade' : 'raster',
+      source: 'data',
+      ...(classed ? { paint: { 'raster-resampling': 'nearest' } } : {}),
+    }],
   };
 }
 
@@ -355,7 +425,7 @@ export function fallbackStyle(info: PortolanCollectionInfo): Json | null {
 }
 
 /** Layer metadata webmapx keeps for a Portolan layer: what later steps (style picker, table) need. */
-export function portolanLayerMetadata(info: PortolanCollectionInfo, style?: PortolanStyleRef): Json {
+export function portolanLayerMetadata(info: PortolanCollectionInfo, style?: { key: string }): Json {
   return {
     ...(info.description ? { abstract: info.description } : {}),
     ...(info.bbox ? { bounds: info.bbox } : {}),
@@ -363,7 +433,7 @@ export function portolanLayerMetadata(info: PortolanCollectionInfo, style?: Port
     portolan: {
       collectionUrl: info.url,
       ...(style ? { style: style.key } : {}),
-      styles: info.styles.map(({ key, title, isDefault }) => ({ key, title, isDefault })),
+      styles: (info.raster?.renders ?? info.styles).map(({ key, title, isDefault }) => ({ key, title, isDefault })),
       ...(info.data ? { data: info.data.href, dataFormat: info.data.format } : {}),
       ...(info.visual ? { visual: info.visual.href } : {}),
       ...(info.thumbnail ? { thumbnail: info.thumbnail } : {}),

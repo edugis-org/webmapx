@@ -550,7 +550,7 @@ export interface IMap {
      * type, because support can depend on more than the type (Cesium draws
      * raster tiles but not an Allmaps `warpedmap://` raster).
      */
-    canDrawSource(source: { type: string; url?: unknown; tiles?: unknown }): boolean;
+    canDrawSource(source: { type: string; url?: unknown; tiles?: unknown; crs?: unknown }): boolean;
 
     /**
      * Whether this engine can draw a layer of this webmapx-specific `type`

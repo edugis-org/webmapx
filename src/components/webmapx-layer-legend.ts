@@ -1,4 +1,5 @@
 import { css, html, svg, TemplateResult } from 'lit';
+import { cleanRender, colormapLegend, type RasterRender } from '../utils/raster-colormap';
 import { customElement, property, state } from 'lit/decorators.js';
 import { WebmapxBaseTool } from './webmapx-base-tool';
 import type { IMapState } from '../store/IMapState';
@@ -549,6 +550,23 @@ export class WebmapxLayerLegend extends WebmapxBaseTool {
             </div>`;
     }
 
+    /** The table a raster's values are coloured by (`cog://…#colormap:`), when it has one. */
+    private colormap(): RasterRender | null {
+        return cleanRender(this.meta?.colormap) ?? null;
+    }
+
+    /** A colour bar for blended colours, a row per class otherwise. */
+    private renderColormap(map: RasterRender): TemplateResult[] {
+        if (map.type === 'interpolate' && map.stops.length > 1) {
+            return [this.renderColorRamp({ title: '', unit: '', stops: map.stops })];
+        }
+        return colormapLegend(map).map(({ label, color }) => html`
+            <div class="legend-row sub-row">
+                ${this.renderSwatch('fill', { 'fill-color': color, 'fill-outline-color': color }, this.zoom, {})}
+                <span class="legend-label" title=${label}>${breakableLabel(label)}</span>
+            </div>`);
+    }
+
     private isDataDriven(expr: unknown): boolean {
         if (!Array.isArray(expr)) return false;
         const op = expr[0];
@@ -619,6 +637,10 @@ export class WebmapxLayerLegend extends WebmapxBaseTool {
             if (layout?.['visibility'] === 'none') continue;
 
             const type = sub.type as string;
+            if (type === 'raster' && this.colormap()) {
+                rows.push(...this.renderColormap(this.colormap()!));
+                continue;
+            }
             const paint = (sub.paint && typeof sub.paint === 'object') ? sub.paint as Record<string, unknown> : {};
             const layoutRaw = (sub.layout && typeof sub.layout === 'object') ? sub.layout as Record<string, unknown> : {};
             const rawId = String(sub.id ?? '');
@@ -2003,6 +2025,8 @@ export class WebmapxLayerLegend extends WebmapxBaseTool {
             const opacity = Number(paint['background-opacity'] ?? 1);
             return [this.renderFillRow(color, color, opacity, '')];
         }
+
+        if (layerType === 'raster' && this.colormap()) return this.renderColormap(this.colormap()!);
 
         if (layerType === 'raster' || layerType === 'hillshade') {
             return [html`

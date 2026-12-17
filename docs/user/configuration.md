@@ -438,7 +438,7 @@ The copy is a starting point: from then on the paint is yours, and a later chang
 
 The `source-layer` names are listed under `pmtiles:layers` in the collection. Attribution (producer and licence) comes from the collection unless the source sets its own.
 
-What is drawn: the collection's PMTiles `visual` asset, of any size; or, for a small collection without one (up to 50 000 rows), its GeoParquet `data`, loaded whole as GeoJSON — such a source has no `source-layer`. A larger collection without PMTiles is not drawn and the console says why. Raster (COG) collections are not supported yet. Vector tiles need MapLibre or OpenLayers; the catalog does not offer Portolan layers on Leaflet or Cesium.
+What is drawn: the collection's PMTiles `visual` asset, of any size; or, for a small collection without one (up to 50 000 rows), its GeoParquet `data`, loaded whole as GeoJSON — such a source has no `source-layer`. A larger collection without PMTiles is not drawn and the console says why. A raster collection is drawn from its COG in the colours it names (`#style-key` picks another of its colour tables); MapLibre draws only rasters in Web Mercator, OpenLayers reprojects others. Vector tiles need MapLibre or OpenLayers; the catalog does not offer Portolan layers on Leaflet or Cesium.
 
 A plain `url` pointing at a `collection.json`, without `portolan://`, is refused with a console message: a collection is not a style. A relative URL inside `portolan://` is resolved against the config file, like every other path in it.
 
@@ -714,7 +714,7 @@ The two lists use the names in the address, not the titles: the layer at `…/ka
 
 Nothing is read until the node is opened or the search box is used. Search then covers every layer that has been read (title and folder names, not descriptions): with an index, or `load: "all"`, that is the whole library. Otherwise a note under the results says that unopened folders were not searched.
 
-Layers are drawn in the publisher's style, as with `portolan://` above. Rasters, map sheet mosaics and tables are listed but cannot be switched on yet when the catalog says what they are (PolderGIS does); other libraries' rasters switch off again when tried. A permalink restores a layer of the library, but only one that the configuration offers.
+Layers are drawn in the publisher's style, as with `portolan://` above. Map sheet mosaics and tables are listed but cannot be switched on. A layer that turns out not to be drawable here says why under its name. A permalink restores a layer of the library, but only one that the configuration offers.
 
 A catalog may link to catalogs on other hosts. The [Portolan registry](https://registry.portolan-sdi.org) is such a catalog, so one node offers every registered library: `"url": "https://registry.portolan-sdi.org/v0.1/catalogs.json", "load": "on-expand"`. Layers on another host than the node's own `url` are not restored from a permalink: a link must not be able to put any layer of the web on your map.
 

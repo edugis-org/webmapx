@@ -13,7 +13,7 @@
  * collection without tiles, a GeoJSON source the GeoJSON loader then reads from
  * `geoparquet://…`).
  */
-import { readPortolanCollection, isStacCollection, ownStyleLayers, type PortolanCollectionInfo } from '../utils/portolan-collection';
+import { readPortolanCollection, isStacCollection, ownStyleLayers, rasterSource, type PortolanCollectionInfo } from '../utils/portolan-collection';
 
 export const PORTOLAN_PREFIX = 'portolan://';
 
@@ -52,9 +52,10 @@ export function loadPortolanCollection(collectionUrl: string): Promise<{ collect
 /**
  * Replaces every `portolan://` source with one for the collection's current data:
  * `{ type: 'vector', url: 'pmtiles://…' }`, or for a small collection without
- * tiles `{ type: 'geojson', data: 'geoparquet://…' }`. The collection's
- * attribution is added unless the config gave one. A collection that cannot be
- * drawn (too large without tiles, a raster, a table) leaves the source as it is
+ * tiles `{ type: 'geojson', data: 'geoparquet://…' }`, or for a raster its COG in
+ * the colours the collection names. The collection's attribution is added unless
+ * the config gave one. A collection that cannot be drawn (too large without tiles,
+ * a table) leaves the source as it is
  * and says why — the layer then fails as any layer with a bad source does.
  */
 export async function resolvePortolanSources(sources: Record<string, any>): Promise<void> {
@@ -85,6 +86,8 @@ export async function resolvePortolanSources(sources: Record<string, any>): Prom
       s.type = 'geojson';
       delete s.url;
       s.data = `geoparquet://${info.data.href}`;
+    } else if (info.renderPath === 'raster') {
+      Object.assign(s, rasterSource(info, target.styleKey));
     } else {
       console.warn(`[webmapx] Portolan collection ${target.collectionUrl} cannot be drawn: ${info.notDrawable ?? 'unknown reason'}`);
       return;
@@ -109,7 +112,7 @@ export async function portolanOwnStyle(collectionUrl: string, sourceId: string, 
 }> {
   const { info } = await loadPortolanCollection(collectionUrl);
   if (info.renderPath !== 'tiles' && info.renderPath !== 'geoparquet') {
-    throw new Error(info.notDrawable ?? 'this collection cannot be drawn');
+    throw new Error(info.notDrawable ?? 'a raster has no layers to copy; use the publisher style');
   }
   const ref = (styleKey ? info.styles.find((s) => s.key === styleKey) : undefined) ?? info.styles[0];
   let style: { doc: Record<string, unknown>; url: string } | null = null;

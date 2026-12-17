@@ -26,6 +26,7 @@ import {
 } from './internal/single-group-policy';
 import { resolveLegendRoleForLayer } from './internal/legend-role-policy';
 import { resolveGeoJSONSources, type MapViewContext, type PagedSourceContinuation } from '../map/geojson-loader';
+import { archiveProtocolOf } from '../map/archive-urls';
 import { resolvePortolanSources, portolanTarget, loadPortolanCollection } from '../map/portolan-sources';
 import { nodeOffers } from '../utils/portolan-catalog';
 import { viewBox } from '../map/wfs-requests';
@@ -56,6 +57,8 @@ import {
   fallbackStyle,
   isStacCollection,
   portolanLayerMetadata,
+  chosenRender,
+  rasterStyle,
   readPortolanCollection,
 } from '../utils/portolan-collection';
 
@@ -92,6 +95,8 @@ export class WebmapxMapElement extends HTMLElement {
   private initialStateLayersApplied = false;
   private activeAdapterName: string | null = null;
   private runtimeStyleLayerCounter = 0;
+  /** Why layers were refused, by layer id; cleared when the layer is tried again. */
+  private readonly layerFailures = new Map<string, string>();
   private readonly styleLayerCache = new Map<string, Promise<LayerInformation | null>>();
   private readonly singleGroupInsertSlotByGroup = new Map<string, LayerInsertOptions>();
   private readonly singleGroupLegendRoleByGroup = new Map<string, LegendRole>();
@@ -1069,8 +1074,9 @@ export class WebmapxMapElement extends HTMLElement {
         // Portolan collection, bound to the collection's current data.
         const portolan = portolanTarget(styleUrl);
         if (portolan) {
+          this.layerFailures.delete(layerId);
           const { collection } = await loadPortolanCollection(portolan.collectionUrl);
-          return this.expandPortolanCollection(layer, collection, portolan.collectionUrl, scopedPrefix, portolan.styleKey);
+          return await this.expandPortolanCollection(layer, collection, portolan.collectionUrl, scopedPrefix, portolan.styleKey);
         }
 
         const response = await fetch(styleUrl);
@@ -1086,7 +1092,9 @@ export class WebmapxMapElement extends HTMLElement {
           return null;
         }
         return this.buildExpandedStyleLayer(layer, styleDoc, styleUrl, scopedPrefix);
-      } catch {
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error);
+        this.layerFailures.set(layerId, `could not be read (${/HTTP \d+/.exec(why)?.[0] ?? 'no answer'})`);
         return null;
       }
     })();
@@ -1237,6 +1245,11 @@ export class WebmapxMapElement extends HTMLElement {
 
   private resolveInlineStyleSource(scopedSourceId: string, sourceDef: Record<string, unknown>): SourceConfig | null {
     const type = sourceDef.type;
+    // An elevation model or image in one file: its protocol answers where the tiles are.
+    if ((type === 'raster' || type === 'raster-dem') && archiveProtocolOf(sourceDef.url)) {
+      const { type: _type, ...rest } = sourceDef;
+      return { ...rest, id: scopedSourceId, type, ...(type === 'raster' ? { service: 'xyz' } : {}) } as unknown as SourceConfig;
+    }
     if (type !== 'vector' && type !== 'raster' && type !== 'geojson') {
       return null;
     }
@@ -1332,10 +1345,13 @@ export class WebmapxMapElement extends HTMLElement {
     styleKey?: string,
   ): Promise<LayerInformation | null> {
     const info = readPortolanCollection(collection, collectionUrl);
-    if (info.renderPath !== 'tiles' && info.renderPath !== 'geoparquet') {
-      console.warn(`[webmapx-map] Portolan collection ${collectionUrl} cannot be drawn: ${info.notDrawable ?? 'unknown reason'}`);
+    const refuse = (reason: string): null => {
+      console.warn(`[webmapx-map] Portolan collection ${collectionUrl} cannot be drawn: ${reason}`);
+      this.layerFailures.set(layer.id, reason);
       return null;
-    }
+    };
+    if (info.renderPath === 'none') return refuse(info.notDrawable ?? 'unknown reason');
+    if (info.renderPath === 'raster') return this.expandPortolanRaster(layer, info, scopedPrefix, styleKey, refuse);
 
     // A named style (`#style-key`) when the config asks for one, else the default.
     const named = styleKey ? info.styles.find((style) => style.key === styleKey) : undefined;
@@ -1368,6 +1384,44 @@ export class WebmapxMapElement extends HTMLElement {
     } as AnyLayerConfig;
     // Sources are already absolute, so no style URL to resolve them against.
     return this.buildExpandedStyleLayer(withCollectionMetadata, styleDoc, null, scopedPrefix);
+  }
+
+  /** A raster collection: its COG in the colours the collection names, or why this map cannot draw it. */
+  private async expandPortolanRaster(
+    layer: AnyLayerConfig,
+    info: ReturnType<typeof readPortolanCollection>,
+    scopedPrefix: string,
+    styleKey: string | undefined,
+    refuse: (reason: string) => null,
+  ): Promise<LayerInformation | null> {
+    if (info.raster && info.data && !info.raster.crs) {
+      // Not declared: the file knows. An engine that cannot draw its CRS would show nothing and say nothing.
+      const { openCog } = await import('../map/cog/cog-file');
+      const crs = (await openCog(info.data.href)).crs;
+      if (crs) info.raster.crs = crs;
+    }
+    const styleDoc = rasterStyle(info, styleKey);
+    if (!styleDoc) return refuse('no drawable asset');
+    const source = Object.values(styleDoc.sources as Record<string, Record<string, unknown>>)[0] as unknown as SourceConfig;
+    if (!this.isSourceSupportedByActiveEngine(source)) {
+      const { crs, ...elsewhere } = source as SourceConfig & { crs?: string };
+      return refuse(crs && this.isSourceSupportedByActiveEngine(elsewhere as SourceConfig)
+        ? `raster in ${crs}; this map can only draw rasters in Web Mercator`
+        : 'raster; this map cannot draw it');
+    }
+    return this.buildExpandedStyleLayer({
+      ...layer,
+      title: layer.title ?? info.title,
+      metadata: { ...portolanLayerMetadata(info, chosenRender(info, styleKey)), ...(this.getLayerMetadata(layer) ?? {}) },
+    } as AnyLayerConfig, styleDoc, null, scopedPrefix);
+  }
+
+  /**
+   * Why a layer could not be put on the map, in words for the user; undefined when it could, or
+   * when nothing more is known than that this engine does not draw it.
+   */
+  public getLayerFailure(layerId: string): string | undefined {
+    return this.layerFailures.get(layerId);
   }
 
   private isStyleRequest(detail: Record<string, unknown>): boolean {
@@ -1589,7 +1643,7 @@ export class WebmapxMapElement extends HTMLElement {
   private isSourceSupportedByActiveEngine(source: SourceConfig): boolean {
     const sourceType = typeof source?.type === 'string' ? source.type : null;
     if (!sourceType) return false;
-    return this.adapterInstance?.canDrawSource(source as { type: string; url?: unknown; tiles?: unknown }) ?? false;
+    return this.adapterInstance?.canDrawSource(source as { type: string; url?: unknown; tiles?: unknown; crs?: unknown }) ?? false;
   }
 
   private hasUnsupportedStyleComponents(layerInformation: LayerInformation): boolean {

@@ -1360,7 +1360,7 @@ export abstract class BaseAdapter {
         return NO_TILE_PROTOCOLS;
     }
 
-    canDrawSource(source: { type: string; url?: unknown; tiles?: unknown }): boolean {
+    canDrawSource(source: { type: string; url?: unknown; tiles?: unknown; crs?: unknown }): boolean {
         if (typeof source?.type !== 'string' || !this.drawableSourceTypes().has(source.type)) return false;
         // A raw spec names its tiles `tiles` (MapLibre's spelling); a loaded config has them as `url` too.
         const first = (value: unknown) => (Array.isArray(value) ? value[0] : value);

@@ -6,7 +6,7 @@
 // - plain.example.test has none: folders are read when opened, and a search says that it
 //   has not looked in the others.
 // Also checked: `deniedLayers` on a node naming a folder; switching a layer on draws its
-// tiles; a broken collection turns its switch off again; a raster cannot be switched on; a
+// tiles; a broken collection turns its switch off again; a mosaic cannot be switched on; a
 // permalink restores a layer the configuration offers and refuses one it does not; the
 // tree itself can add a layer that the catalog links to on another host.
 //
@@ -78,7 +78,7 @@ const DOCS = {
     folders: [{ href: './europe/catalog.json', path: ['Europe'] }, { href: './europe/nl/catalog.json', path: ['Europe', 'Netherlands'] }],
     layers: [
       layer('./europe/nl/adressen/collection.json', 'Adressen', ['Europe', 'Netherlands'], 'vector'),
-      layer('./europe/nl/hoogte/collection.json', 'Hoogte', ['Europe', 'Netherlands'], 'raster'),
+      layer('./europe/nl/hoogte/collection.json', 'Hoogte', ['Europe', 'Netherlands'], 'mosaic'),
       layer('./europe/nl/kapot/collection.json', 'Kapot', ['Europe', 'Netherlands'], 'vector'),
     ],
   },
@@ -222,7 +222,7 @@ export async function run({ page, engine, baseUrl }) {
   await row(ADRESSEN).first().click();
   await until(async () => !(await onMap(ADRESSEN)), 'switching off left the layer on the map');
 
-  // A collection that is gone, and a raster.
+  // A collection that is gone, and a mosaic of map sheets.
   await search.fill('kapot');
   const broken = ADRESSEN.replace('adressen', 'kapot');
   await row(broken).first().click();
@@ -231,7 +231,7 @@ export async function run({ page, engine, baseUrl }) {
   const raster = row(ADRESSEN.replace('adressen', 'hoogte'));
   await raster.first().waitFor();
   if ((await raster.count()) !== 1) fail('deniedLayers did not keep the raster out of the second node');
-  if (!(await raster.first().evaluate((el) => el.disabled && el.textContent.includes('not supported yet')))) fail('the raster can be switched on');
+  if (!(await raster.first().evaluate((el) => el.disabled && el.textContent.includes('not supported yet')))) fail('the mosaic can be switched on');
 
   // Opening folders by hand draws their rows, which are left out of the page until then.
   await search.fill('');

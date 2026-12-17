@@ -6,7 +6,12 @@
  * COG url may carry its rendering in the fragment, as maplibre-cog-protocol
  * reads it — `#color:<scheme>,<min>,<max>[,<modifiers>]` or `#dem` — so one
  * config means the same thing on every engine that can draw it.
+ *
+ * `#colormap:<json>` is webmapx's own: a table of values and colours (a
+ * `RasterRender`, URL-encoded), which the library's `#color:` cannot express.
+ * The legend reads the same fragment, so it explains exactly what is drawn.
  */
+import { cleanRender, type RasterRender } from '../utils/raster-colormap';
 
 export type ArchiveProtocol = 'pmtiles' | 'cog';
 
@@ -41,4 +46,23 @@ export function cogColorRamp(url: string): CogColorRamp | null {
     if (!Number.isFinite(min) || !Number.isFinite(max)) return null;
     const modifiers = match[4] ?? '';
     return { scheme: match[1], min, max, continuous: modifiers.includes('c'), reverse: modifiers.includes('-') };
+}
+
+const COLORMAP = '#colormap:';
+
+/** `cog://<file>#colormap:…`: the file drawn with its values coloured by this table. */
+export function cogColormapUrl(fileUrl: string, render: RasterRender): string {
+    return `cog://${fileUrl}${COLORMAP}${encodeURIComponent(JSON.stringify(render))}`;
+}
+
+/** The table in a `cog://…#colormap:` url; null without a valid one. */
+export function cogColormap(url: unknown): RasterRender | null {
+    if (archiveProtocolOf(url) !== 'cog') return null;
+    const at = (url as string).indexOf(COLORMAP);
+    if (at < 0) return null;
+    try {
+        return cleanRender(JSON.parse(decodeURIComponent((url as string).slice(at + COLORMAP.length)))) ?? null;
+    } catch {
+        return null;
+    }
 }

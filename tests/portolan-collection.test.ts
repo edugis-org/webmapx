@@ -10,9 +10,12 @@ import {
     isStacCollection,
     MAX_SOURCE_ROWS,
     ownStyleLayers,
+    portolanLayerMetadata,
+    rasterStyle,
     readPortolanCollection,
     resolveWrappedUrl,
 } from '../src/utils/portolan-collection';
+import { cogColormap } from '../src/map/archive-urls';
 
 /** The spec's reference catalog, as hosted; fixtures are its documents (tests/fixtures/portolan/NOTICE.md). */
 const BASE = 'https://data.source.coop/portolan-mirrors/portolan-spec-examples/portolan-reference/main';
@@ -135,11 +138,39 @@ test('a source the collection does not own is kept, resolved against the style',
     assert.deepEqual((bound?.sources as Record<string, Record<string, unknown>>).base.tiles, [`${BASE}/boundaries/netherlands-provinces/tiles/{z}/{x}/{y}.png`]);
 });
 
-test('raster and table-only collections say why they are not drawn', async () => {
-    const cog = readPortolanCollection(await fixture('sample-cog/collection.json'), `${BASE}/raster/sample-cog/collection.json`);
-    assert.equal(cog.renderPath, 'raster');
-    assert.equal(cog.data?.format, 'cog');
-    assert.match(cog.notDrawable ?? '', /not supported yet/);
+test('a raster is drawn from its COG: as an image, in its published colours, or as relief', async () => {
+    const url = `${BASE}/raster/sample-cog/collection.json`;
+    const doc = await fixture('sample-cog/collection.json');
+    const photo = readPortolanCollection(doc, url);
+    assert.equal(photo.renderPath, 'raster');
+    assert.equal(photo.notDrawable, undefined);
+    assert.equal(photo.raster?.crs, 'EPSG:32618');
+    const source = (style: any) => style.sources.data;
+    assert.equal(source(rasterStyle(photo)).url, `cog://${BASE}/raster/sample-cog/sample-cog.tif`);
+    assert.equal(source(rasterStyle(photo)).crs, 'EPSG:32618');
+
+    const data = { href: './d.tif', type: 'image/tiff; application=geotiff; profile=cloud-optimized', roles: ['data'], bands: [{ data_type: 'float32' }] };
+    const table = (color: string, isDefault = false) => ({ assets: ['data'], ...(isDefault ? { default: true } : {}), colormap: { type: 'step', stops: [{ value: 0, color }] } });
+    const read = (extra: object, bands: unknown[] = data.bands) => readPortolanCollection({ type: 'Collection', id: 'd', assets: { data: { ...data, bands } }, ...extra }, url);
+
+    const coloured = read({ 'pg:renders': { a: table('#111111'), b: table('#222222', true) }, 'pg:look': 'hillshade' });
+    assert.equal(cogColormap(source(rasterStyle(coloured)).url)?.stops[0].color, '#222222');
+    assert.equal(cogColormap(source(rasterStyle(coloured, 'a')).url)?.stops[0].color, '#111111');
+    assert.deepEqual((portolanLayerMetadata(coloured) as any).portolan.styles.map((s: any) => s.key), ['b', 'a']);
+
+    // A look chosen over the tables: the tables stay available by name.
+    const shaded = read({ 'pg:renders': { a: table('#111111') }, 'pg:look': 'hillshade' });
+    assert.deepEqual([source(rasterStyle(shaded)).type, source(rasterStyle(shaded)).url.endsWith('#dem')], ['raster-dem', true]);
+    assert.ok(cogColormap(source(rasterStyle(shaded, 'a')).url));
+
+    // Nothing said: grey between the published extremes, else relief; a photo stays a photo.
+    const measured = read({}, [{ data_type: 'float32', statistics: { minimum: 2, maximum: 8 } }]);
+    assert.deepEqual(cogColormap(source(rasterStyle(measured)).url)?.stops.map((s) => s.value), [2, 8]);
+    assert.equal(source(rasterStyle(read({}))).type, 'raster-dem');
+    assert.equal(source(rasterStyle(read({}, [{ data_type: 'uint8' }]))).type, 'raster');
+});
+
+test('table-only collections say why they are not drawn', async () => {
 
     const table = readPortolanCollection(await fixture('eurostat-electricity-prices/collection.json'), `${BASE}/tabular/eurostat-electricity-prices/collection.json`);
     assert.equal(table.renderPath, 'none');

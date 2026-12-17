@@ -1,6 +1,7 @@
 // src/map/maplibre-services/MapLayerService.ts
 
 import { archiveProtocolOf } from '../archive-urls';
+import { cogSourceUrl } from '../cog/maplibre-colormap';
 import { isReprojectUrl } from '../reproject/reproject-url';
 import { reprojectSourceUrl } from '../reproject/maplibre-protocol';
 import { ILayerService, LayerInsertOptions, type SourceFeatureQueryOptions, type SourceFeatureSample, type LayerFeatureCount, type QueryLayerFeaturesOptions } from '../IMapInterfaces';
@@ -157,7 +158,7 @@ export class MapLayerService implements ILayerService {
                 nativeSource = isReprojectUrl(tiles[0])
                     ? { type: 'raster', url: reprojectSourceUrl(tiles[0], sourceConfig.bounds), tileSize: 256 }
                     : archiveProtocolOf(tiles[0])
-                    ? { type: 'raster', url: tiles[0], tileSize: 256 }
+                    ? { type: 'raster', url: cogSourceUrl(tiles[0]), tileSize: 256 }
                     : { type: 'raster', tiles };
                 if ('tileSize' in sourceConfig) nativeSource.tileSize = sourceConfig.tileSize;
                 if ('bounds' in sourceConfig) nativeSource.bounds = sourceConfig.bounds;

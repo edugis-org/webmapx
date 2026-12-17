@@ -165,7 +165,7 @@ export class CesiumAdapter extends BaseAdapter implements IMap {
      * Raster tiles and GeoJSON, but not an Allmaps `warpedmap://` raster:
      * Cesium has no runtime renderer for georeferenced IIIF images.
      */
-    canDrawSource(source: { type: string; url?: unknown; tiles?: unknown }): boolean {
+    canDrawSource(source: { type: string; url?: unknown; tiles?: unknown; crs?: unknown }): boolean {
         if (!super.canDrawSource(source)) return false;
         const url = Array.isArray(source.url) ? source.url[0] : source.url;
         return !(typeof url === 'string' && url.startsWith('warpedmap://'));
