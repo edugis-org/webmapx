@@ -1,5 +1,5 @@
 import type { MapStateStore } from '../store/map-state-store';
-import { cogColormap } from './archive-urls';
+import { archiveFileUrl, archiveProtocolOf, cogColormap } from './archive-urls';
 
 export function registerMapLayer(store: MapStateStore, layer: any): void {
     const metadata = (layer?.metadata && typeof layer.metadata === 'object')
@@ -61,16 +61,17 @@ export function registerMapLayer(store: MapStateStore, layer: any): void {
             }
         }
     }
-    // The colours a raster's values are drawn in, for the legend. From the definition, not the
-    // engine: MapLibre is given a short stand-in for this url.
-    if (!metadata.colormap && layer?.sources && typeof layer.sources === 'object') {
+    // A COG and the colours its values are drawn in, for the info tool and the legend. From the
+    // definition, not the engine: MapLibre is given a short stand-in for this url.
+    if (!metadata.cogUrl && layer?.sources && typeof layer.sources === 'object') {
         for (const src of Object.values(layer.sources)) {
             const url = (src as any)?.url;
-            const colormap = cogColormap(Array.isArray(url) ? url[0] : url);
-            if (colormap) {
-                metadata.colormap = colormap;
-                break;
-            }
+            const first = Array.isArray(url) ? url[0] : url;
+            if (archiveProtocolOf(first) !== 'cog') continue;
+            metadata.cogUrl = archiveFileUrl(first);
+            const colormap = cogColormap(first);
+            if (colormap && !metadata.colormap) metadata.colormap = colormap;
+            break;
         }
     }
     // Layers added inline (e.g. discovered via "Add layer from URL") carry their

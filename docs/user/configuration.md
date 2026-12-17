@@ -445,7 +445,8 @@ A plain `url` pointing at a `collection.json`, without `portolan://`, is refused
 ### Feature info (`metadata.queryable`)
 
 Clicking with the info tool asks every visible layer what lies under the
-pointer. `metadata.queryable: false` takes one layer out of that; leaving the
+pointer. A COG answers with the value in the file, and the class the legend
+gives it. `metadata.queryable: false` takes one layer out of that; leaving the
 key out means yes, which is what nearly every layer wants.
 
 ```json

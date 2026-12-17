@@ -57,6 +57,12 @@
               "url": "https://plain.example.test/catalog.json"
             }
           ]
+        },
+        {
+          "id": "info",
+          "type": "info",
+          "enabled": true,
+          "title": "Info"
         }
       ]
     },

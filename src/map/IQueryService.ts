@@ -27,10 +27,11 @@ export interface FeatureInfo {
     geometry?: GeoJSON.Geometry;
     /**
      * Whether feature came from a vector engine query, WMS GetFeatureInfo, a
-     * WFS GetFeature for the clicked spot, or a JSON service asked about the
-     * clicked point (`utils/point-feature-info.ts`).
+     * WFS GetFeature for the clicked spot, a JSON service asked about the
+     * clicked point (`utils/point-feature-info.ts`), or the values in a COG
+     * (`map/cog/cog-point.ts`).
      */
-    source: 'vector' | 'wms' | 'wfs' | 'point';
+    source: 'vector' | 'wms' | 'wfs' | 'point' | 'raster';
     /** For composite style layers: the sub-layer id (e.g. "label_country_3"). */
     subLayerId?: string;
     /** For composite style layers: the sub-layer type (fill, line, symbol, etc.). */

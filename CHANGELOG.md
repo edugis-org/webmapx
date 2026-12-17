@@ -4,6 +4,7 @@ All notable changes to this project will be documented here.
 ## [Unreleased]
 
 ### Added
+- **The info tool reads rasters.** A click on a COG layer gives the class as the legend names it and the value in the file, or the values of the bands for an image. On MapLibre and OpenLayers, from the overview the map shows at that zoom.
 - **Rasters of a Portolan library.** A raster collection can be switched on in the layer tree and is drawn from its COG in the colours its publisher names, with a legend: classes, ranges or a colour bar (`pg:renders`, the classification extension, or STAC's `renders`), or as hillshading. Rasters in other projections are reprojected in the browser; on MapLibre only those with a colour table. A config can colour a COG itself with `cog://<url>#colormap:<json>`.
 - **The layer tree says why a Portolan layer cannot be switched on**, under its name, instead of a switch that springs back.
 - **A Portolan library, or a folder of one, in the layer tree (`type: "portolan"`).** The node names a `catalog.json`; its folders and layers appear as they are published. `load` says how it is read: `auto` (the whole tree at once from the index PolderGIS publishes, otherwise per opened folder), `all` or `on-expand`; `allowedLayers`/`deniedLayers` choose by name or path. Nothing is read before the node is opened or searched, search finds layers in folders nobody opened, and a permalink restores a layer the configuration offers. Rows are drawn when their folder is opened: a library of 5000 layers opens in 0.3 s instead of 5.9 s (dev build).

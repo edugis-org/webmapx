@@ -120,6 +120,14 @@ export function valueColorer(map: Colormap): (value: number) => Rgba {
 
 const short = (v: number): string => String(Number(v.toPrecision(7)));
 
+function stopLabel(map: Colormap, i: number): string {
+    const stop = map.stops[i];
+    const next = map.stops[i + 1]?.value;
+    return stop.title ?? (map.type !== 'step' ? short(stop.value)
+        : next === undefined ? (stop.value <= LOWEST ? '' : `≥ ${short(stop.value)}`)
+        : stop.value <= LOWEST ? `< ${short(next)}` : `${short(stop.value)} – ${short(next)}`);
+}
+
 /**
  * Legend rows of a classed colormap: the publisher's title, else the value or the range. A
  * transparent class without a title is only a gap between the others and gets no row.
@@ -128,12 +136,19 @@ export function colormapLegend(map: Colormap): { label: string; color: string }[
     return map.stops.flatMap((stop, i) => {
         const visible = (parseHexColor(stop.color)?.[3] ?? 0) > 0;
         if (!stop.title && !visible) return [];
-        const next = map.stops[i + 1]?.value;
-        const label = stop.title ?? (map.type !== 'step' ? short(stop.value)
-            : next === undefined ? (stop.value <= LOWEST ? '' : `≥ ${short(stop.value)}`)
-            : stop.value <= LOWEST ? `< ${short(next)}` : `${short(stop.value)} – ${short(next)}`);
-        return [{ label, color: stop.color }];
+        return [{ label: stopLabel(map, i), color: stop.color }];
     });
+}
+
+/** The class a value falls in, as the legend names it; undefined for a ramp, and for a class that is named by its value alone. */
+export function colormapClass(map: Colormap, value: number): string | undefined {
+    if (map.type === 'interpolate') return undefined;
+    const i = map.type === 'match'
+        ? map.stops.findIndex((s) => s.value === value || Math.fround(s.value) === Math.fround(value))
+        : map.stops.filter((s) => s.value <= value).length - 1;
+    const stop = map.stops[i];
+    if (!stop || (!stop.title && (map.type === 'match' || !parseHexColor(stop.color)?.[3]))) return undefined;
+    return stopLabel(map, i) || undefined;
 }
 
 /** Colour ramps the released render extension refers to by name (matplotlib and ColorBrewer), low to high. */

@@ -6,21 +6,22 @@
 import proj4 from 'proj4';
 import type { RasterRender } from '../../utils/raster-colormap';
 import { epsgDefinition } from '../../utils/epsg-definitions';
+import { isWebMercator } from './cog-crs';
 import { insideImage, levelFor, readPixels, type CogFile, type PixelWindow } from './cog-file';
 
 const HALF_WORLD = 20037508.342789244;
 
 type Transform = (point: [number, number]) => [number, number];
-const transforms = new Map<string, { toSource: Transform; toLngLat: Transform }>();
+const transforms = new Map<string, { toSource: Transform; toLngLat: Transform; fromLngLat: Transform }>();
 
 export function transformsFor(crs: string) {
     let found = transforms.get(crs);
     if (!found) {
-        const def = epsgDefinition(crs);
+        const def = isWebMercator(crs) ? 'EPSG:3857' : epsgDefinition(crs);
         if (!def) throw new Error(`cog: no definition for ${crs}`);
         const forward = proj4('EPSG:3857', def);
         const geographic = proj4('EPSG:4326', def);
-        found = { toSource: (p) => forward.forward(p) as [number, number], toLngLat: (p) => geographic.inverse(p) as [number, number] };
+        found = { toSource: (p) => forward.forward(p) as [number, number], toLngLat: (p) => geographic.inverse(p) as [number, number], fromLngLat: (p) => geographic.forward(p) as [number, number] };
         transforms.set(crs, found);
     }
     return found;

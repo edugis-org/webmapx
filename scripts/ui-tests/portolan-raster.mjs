@@ -2,7 +2,7 @@
 //
 // A made-up library served by request interception, with GeoTIFFs written by the test:
 // - classes in `pg:renders`: every class in its own colour, nodata and a value in no class
-//   transparent, the publisher's titles in the legend;
+//   transparent, the publisher's titles in the legend and in the info tool;
 // - measured values with a scale in the file and a released `renders` ramp: a colour bar;
 // - the same classes in EPSG:4326, reprojected;
 // - an elevation model (`pg:look`), shaded; one in EPSG:4326 is refused, and the tree says why
@@ -132,6 +132,26 @@ export async function run({ page, baseUrl }) {
     await until(async () => !(await onMap(name)), `${name} stays on the map`);
   };
 
+  /** What the info tool says about a spot. Set to work without its panel, which would cover the legend. */
+  const asks = async (name, [dx, dy], expected) => {
+    const said = await page.evaluate(async ([x, y]) => {
+      const adapter = await document.querySelector('webmapx-map').getAdapterAsync();
+      const tool = document.querySelector('webmapx-info-tool');
+      const { width, height } = document.querySelector('webmapx-map').getBoundingClientRect();
+      tool.active = true;
+      // 512-px world tiles; near the equator a pixel is as many degrees of latitude as of longitude.
+      const degrees = 360 / (512 * 2 ** adapter.getViewportState().zoom);
+      await tool.handleClick({ pixel: [width / 2 + x, height / 2 + y], coords: [x * degrees, -y * degrees] });
+      await tool.updateComplete;
+      const text = tool.shadowRoot.querySelector('.info-container').textContent.replace(/\s+/g, ' ').trim();
+      tool.unpin();
+      tool.active = false;
+      return text;
+    }, [dx, dy]);
+    if (!expected.test(said)) fail(`the info tool says "${said}" about ${name} at ${dx},${dy}`);
+  };
+
+  await page.waitForFunction(() => typeof document.querySelector('webmapx-info-tool')?.handleClick === 'function');
   await tree.locator('sl-input input').fill('a');
   await tree.locator('sl-input input').fill('');
   await tree.locator('sl-tree-item.group-item > span').first().click();
@@ -143,15 +163,20 @@ export async function run({ page, baseUrl }) {
   await until(() => onMap('klassen'), 'the raster never reached the map');
   await until(shows(RED, BLUE, empty, empty), 'the classes are not in their published colours');
   await until(async () => /Bebouwd.*Water/.test(await legend()) || legend(), 'the legend does not name the classes');
+  await asks('klassen', [-D, -D], /class Bebouwd value 1$/);
+  await asks('klassen', [D, D], /value 9$/);
+  await asks('klassen', [-D, D], /Nothing here/);
   await off('klassen');
 
   await row('waarden').click();
   await until(shows([165, 0, 38], [0, 104, 55], [165, 0, 38], [0, 104, 55]), 'the ramp is not between its published ends');
   await until(async () => /0.*100/.test(await legend()) || legend(), 'the legend has no colour bar');
+  await asks('waarden', [D, D], /value 100$/);
   await off('waarden');
 
   await row('graden').click();
   await until(shows(RED, BLUE, empty, empty), 'a raster in EPSG:4326 is not drawn');
+  await asks('graden', [D, -D], /class Water value 2$/);
   await off('graden');
 
   await row('hoogte-graden').click();

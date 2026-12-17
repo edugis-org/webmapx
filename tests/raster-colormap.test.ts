@@ -1,7 +1,7 @@
 /** Colours by value for rasters: the published tables, the released `renders`, and what a value then looks like. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanRender, collectionRenders, colormapLegend, rampBetween, valueColorer } from '../src/utils/raster-colormap';
+import { colormapClass, cleanRender, collectionRenders, colormapLegend, rampBetween, valueColorer } from '../src/utils/raster-colormap';
 import { cogColormap, cogColormapUrl } from '../src/map/archive-urls';
 
 const LOWEST = -3.4028234663852886e38;
@@ -85,4 +85,14 @@ test('an unknown ramp is grey, and a range without length is none', () => {
     assert.deepEqual(rampBetween('ftw_density', 0, 10)?.stops.map((s) => s.color), ['#000000', '#ffffff']);
     assert.equal(rampBetween('viridis', 3, 3), undefined);
     assert.equal(rampBetween('viridis', undefined as never, 3), undefined);
+});
+
+test('a value is named as the legend names its class', () => {
+    const match = { type: 'match' as const, stops: [{ value: 0.1, color: '#ff0000', title: 'Settlements' }, { value: 2, color: '#00ff00' }] };
+    assert.equal(colormapClass(match, Math.fround(0.1)), 'Settlements');
+    assert.equal(colormapClass(match, 2), undefined, 'a class without a title is its value');
+    assert.equal(colormapClass(match, 3), undefined);
+    const step = { type: 'step' as const, stops: [{ value: 0, color: '#ff0000' }, { value: 10, color: '#00ff00', title: 'High' }, { value: 20, color: '#00000000' }] };
+    assert.deepEqual([-1, 0, 9.9, 10, 25].map((v) => colormapClass(step, v)), [undefined, '0 – 10', '0 – 10', 'High', undefined]);
+    assert.equal(colormapClass({ ...step, type: 'interpolate' }, 5), undefined);
 });

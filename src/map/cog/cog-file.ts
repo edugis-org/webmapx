@@ -91,6 +91,38 @@ export function insideImage(level: CogLevel, [left, top, right, bottom]: PixelWi
     return inside[0] < inside[2] && inside[1] < inside[3] ? inside : null;
 }
 
+/** The scale and offset the file gives for a (0-based) band. */
+function scaling(file: CogFile, band: number): [number, number] {
+    const meta = file.levels[0].image.getGDALMetadata(band) as Record<string, string> | null;
+    return [Number(meta?.SCALE ?? 1), Number(meta?.OFFSET ?? 0)];
+}
+
+/** The alpha sample that applies to a band. GDAL's order: a nodata value says which pixels count, an alpha sample only without one. */
+const alphaFor = (file: CogFile, band: number): number | undefined =>
+    (file.nodata === undefined && file.alpha !== band ? file.alpha : undefined);
+
+/**
+ * The values of one pixel: of the render's band, or of every band without a render. In real
+ * units, unless the render is about values as stored. Null outside the image and without data.
+ */
+export async function readPoint(file: CogFile, level: CogLevel, x: number, y: number, render?: RasterRender): Promise<number[] | null> {
+    if (x < 0 || y < 0 || x >= level.width || y >= level.height) return null;
+    const count = file.levels[0].image.getSamplesPerPixel();
+    const bands = render ? [(render.band ?? 1) - 1] : Array.from({ length: count }, (_, i) => i).filter((i) => i !== file.alpha);
+    const alpha = alphaFor(file, bands[0]);
+    const read = await level.image.readRasters({
+        window: [x, y, x + 1, y + 1], samples: alpha === undefined ? bands : [...bands, alpha],
+    }) as unknown as ArrayLike<number>[];
+    const stored = bands.map((_, i) => read[i][0]);
+    if (alpha !== undefined && read[bands.length][0] === 0) return null;
+    if (stored.every((v) => Number.isNaN(v) || v === file.nodata || v === render?.nodata)) return null;
+    return stored.map((v, i) => {
+        const [scale, offset] = render?.stored ? [1, 0] : scaling(file, bands[i]);
+        // A Float32 1.1 reads as 1.10000002384…, and scaling adds noise of its own.
+        return Number.isInteger(v) && scale === 1 && offset === 0 ? v : Number((v * scale + offset).toPrecision(7));
+    });
+}
+
 /** Writes the colour of pixel `index` of a window to `out` at `at`; a pixel without data is left transparent. */
 export type PixelPainter = (index: number, out: Uint8ClampedArray, at: number) => void;
 
@@ -99,12 +131,9 @@ export async function readPixels(file: CogFile, level: CogLevel, window: PixelWi
     const full = file.levels[0].image;
     const band = (render.band ?? 1) - 1;
     if (band >= full.getSamplesPerPixel()) throw new Error(`the file has no band ${band + 1}`);
-    const meta = render.stored ? null : (full.getGDALMetadata(band) as Record<string, string> | null);
-    const scale = Number(meta?.SCALE ?? 1);
-    const offset = Number(meta?.OFFSET ?? 0);
+    const [scale, offset] = render.stored ? [1, 0] : scaling(file, band);
     const colorOf = valueColorer(render);
-    // GDAL's order: a nodata value says which pixels count, an alpha sample only without one.
-    const alpha = file.nodata === undefined && file.alpha !== band ? file.alpha : undefined;
+    const alpha = alphaFor(file, band);
     // Decoding in workers; not in Node (the unit tests), which idle workers would keep from exiting.
     if (typeof Worker !== 'undefined') pool ??= new Pool();
     const [values, opacity] = await level.image.readRasters({

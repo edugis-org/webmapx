@@ -14,6 +14,7 @@ import type { FeatureInfo } from '../map/IQueryService';
 import type { LayerAttributeConfig, LayerAttributeTranslation, InfoToolConfig } from '../config/types';
 import { throttle } from '../utils/throttle';
 import { substituteApiKeys } from '../config/apikeys';
+import { cleanRender } from '../utils/raster-colormap';
 import { isQueryableMetadata } from '../utils/layer-queryable';
 import { fetchWMSFeatureInfo } from '../map/wms-feature-info';
 import { clickBox, wfsPageUrl } from '../map/wfs-requests';
@@ -437,14 +438,15 @@ export class WebmapxInfoTool extends WebmapxBaseTool {
                 { tolerancePx: CLICK_TOLERANCE_PX, includeWMS: true }
             );
             // Also query any visible raster layers with getFeatureInfoUrl in metadata,
-            // and ask WFS layers about the spot themselves.
-            const [gfiResults, wfs] = await Promise.all([
+            // ask WFS layers about the spot themselves, and read it in COGs.
+            const [gfiResults, wfs, rasters] = await Promise.all([
                 this.queryGFILayers(event.pixel, event.coords),
                 this.queryWFSLayers(event.coords),
+                this.queryCogLayers(event.coords),
             ]);
             // The service's answer replaces what the map had drawn for the same
             // layer: it is the same feature, or one the map never loaded.
-            this.features = [...results.filter((f) => !wfs.answered.has(f.layerId)), ...gfiResults, ...wfs.features];
+            this.features = [...results.filter((f) => !wfs.answered.has(f.layerId)), ...gfiResults, ...wfs.features, ...rasters];
             // Only for a click: hover results change with every mouse move and
             // would talk over everything else.
             const n = this.features.length;
@@ -488,6 +490,26 @@ export class WebmapxInfoTool extends WebmapxBaseTool {
             }
         }));
         return { features: lists.flat(), answered };
+    }
+
+    /** Read the clicked spot in each visible COG (metadata.cogUrl): its class in the legend and its value. */
+    private async queryCogLayers(lngLat: LngLat): Promise<FeatureInfo[]> {
+        if (!this.adapter) return [];
+        const zoom = this.adapter.getViewportState()?.zoom ?? 0;
+        const layers = Object.entries(this.adapter.store.getState().mapLayers ?? {}) as [string, Record<string, unknown>][];
+        const asked = layers.filter(([, m]) => typeof m?.cogUrl === 'string' && m.visible !== false && isQueryableMetadata(m));
+        if (asked.length === 0) return [];
+        const { cogValueAt } = await import('../map/cog/cog-point');
+        const answers = await Promise.all(asked.map(async ([layerId, m]): Promise<FeatureInfo[]> => {
+            try {
+                const properties = await cogValueAt(m.cogUrl as string, [lngLat[0], lngLat[1]], zoom, cleanRender(m.colormap));
+                return properties ? [{ layerId, layerTitle: typeof m.label === 'string' ? m.label : layerId, properties, source: 'raster' }] : [];
+            } catch (error) {
+                console.warn(`[info-tool] ${m.cogUrl} could not be read`, error);
+                return [];
+            }
+        }));
+        return answers.flat();
     }
 
     /** Query raster layers that expose getFeatureInfoUrl in their mapLayers metadata. */
