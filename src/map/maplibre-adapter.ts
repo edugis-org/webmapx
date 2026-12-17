@@ -7,7 +7,7 @@ import { Protocol as PmtilesProtocol } from 'pmtiles';
 import { reprojectProtocol } from './reproject/maplibre-protocol';
 import { cogColormapProtocol, isCogColormapRequest } from './cog/maplibre-colormap';
 import { isWebMercator } from './cog/web-mercator';
-import { archiveProtocolOf } from './archive-urls';
+import { archiveProtocolOf, cogColormap } from './archive-urls';
 
 import { BaseAdapter } from './base-adapter';
 import { MapCoreService } from './maplibre-services/MapCoreService';
@@ -321,7 +321,7 @@ export class MapLibreAdapter extends BaseAdapter implements IMap {
     override canDrawSource(source: { type: string; url?: unknown; tiles?: unknown; crs?: unknown }): boolean {
         if (!super.canDrawSource(source)) return false;
         const url = Array.isArray(source.url) ? source.url[0] : source.url;
-        return archiveProtocolOf(url) !== 'cog' || typeof source.crs !== 'string' || isWebMercator(source.crs);
+        return archiveProtocolOf(url) !== 'cog' || typeof source.crs !== 'string' || isWebMercator(source.crs) || cogColormap(url) !== null;
     }
 
 }
