@@ -24,6 +24,7 @@ import DataTile from 'ol/source/DataTile';
 import TileGrid from 'ol/tilegrid/TileGrid';
 import { archiveFileUrl, cogColormap, cogColorRamp, type CogColorRamp } from '../archive-urls';
 import { openCog, readColored } from '../cog/cog-file';
+import { isWebMercator } from '../cog/cog-crs';
 import { ensureSourceProjection } from '../reproject/ol-grid';
 import type { RasterRender } from '../../utils/raster-colormap';
 
@@ -77,6 +78,8 @@ export async function pmtilesVectorTileInfo(url: string): Promise<PmtilesVectorT
 }
 
 export interface ArchiveLayerOptions {
+    /** CRS of a COG, when the source names it. */
+    crs?: string;
     attribution?: string;
     minZoom?: number;
     maxZoom?: number;
@@ -130,6 +133,8 @@ export async function createCogLayer(url: string, options: ArchiveLayerOptions):
     const render = cogColormap(url);
     if (render) return createColormapLayer(archiveFileUrl(url), render, options);
     const ramp = cogColorRamp(url);
+    // OpenLayers reads the CRS from the file, but can only use one it has a definition of.
+    if (options.crs && !isWebMercator(options.crs)) ensureSourceProjection(options.crs);
     const source = new GeoTIFF({
         sources: [{ url: archiveFileUrl(url) }],
         // A ramp works on the stored values; an image is shown as its bytes scaled to 0–1.
@@ -155,7 +160,7 @@ export async function createCogLayer(url: string, options: ArchiveLayerOptions):
  */
 async function createColormapLayer(url: string, render: RasterRender, options: ArchiveLayerOptions): Promise<BaseLayer> {
     const file = await openCog(url);
-    const crs = file.crs ?? 'EPSG:3857';
+    const crs = file.crs && !isWebMercator(file.crs) ? file.crs : 'EPSG:3857';
     ensureSourceProjection(crs);
     // Coarsest first, as a tile grid counts. Pixels need not be square, so the width decides.
     const levels = [...file.levels].reverse();

@@ -1,4 +1,4 @@
-/** Trial (ADR 0001, rasters in other projections): reprojected COG tiles against gdalwarp. `node scripts/run-ts.mjs scripts/bench-cog-reproject.ts` */
+/** Reprojected COG tiles against gdalwarp. `node scripts/run-ts.mjs scripts/bench-cog-reproject.ts` */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,7 +40,7 @@ for (const f of FILES) {
         [bytes, requests] = [0, 0];
         const first = performance.now();
         // A screen's worth, asked together as a map does.
-        const tiles = await Promise.all([-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => reprojectTile(file, render, z, x0 + dx, y0 + dy))));
+        await Promise.all([-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => reprojectTile(file, render, z, x0 + dx, y0 + dy))));
         const cold = ms(first);
         const network = `${(bytes / 1024).toFixed(0)} kB in ${requests} requests`;
         const again = performance.now();

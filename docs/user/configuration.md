@@ -438,7 +438,7 @@ The copy is a starting point: from then on the paint is yours, and a later chang
 
 The `source-layer` names are listed under `pmtiles:layers` in the collection. Attribution (producer and licence) comes from the collection unless the source sets its own.
 
-What is drawn: the collection's PMTiles `visual` asset, of any size; or, for a small collection without one (up to 50 000 rows), its GeoParquet `data`, loaded whole as GeoJSON — such a source has no `source-layer`. A larger collection without PMTiles is not drawn and the console says why. A raster collection is drawn from its COG in the colours it names (`#style-key` picks another of its colour tables); MapLibre draws only rasters in Web Mercator, OpenLayers reprojects others. Vector tiles need MapLibre or OpenLayers; the catalog does not offer Portolan layers on Leaflet or Cesium.
+What is drawn: the collection's PMTiles `visual` asset, of any size; or, for a small collection without one (up to 50 000 rows), its GeoParquet `data`, loaded whole as GeoJSON — such a source has no `source-layer`. A larger collection without PMTiles is not drawn and the console says why. A raster collection is drawn from its COG in the colours it names (`#style-key` picks another of its colour tables); rasters in other projections are reprojected, on MapLibre only those with a colour table (not plain images). Vector tiles need MapLibre or OpenLayers; the catalog does not offer Portolan layers on Leaflet or Cesium.
 
 A plain `url` pointing at a `collection.json`, without `portolan://`, is refused with a console message: a collection is not a style. A relative URL inside `portolan://` is resolved against the config file, like every other path in it.
 

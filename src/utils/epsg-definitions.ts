@@ -147,6 +147,20 @@ export const EPSG_DEFS: Record<string, string> = {
   '7755': '+proj=lcc +lat_1=12.4725 +lat_2=35.1725 +lat_0=23.8225 +lon_0=80.95 +x_0=4000000 +y_0=2800000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs',
 };
 
+/**
+ * The proj4 definition of an EPSG code (`EPSG:25831` or `25831`). UTM is a formula rather than a
+ * list: WGS84 north (326xx) and south (327xx) and ETRS89 (258xx).
+ */
+export function epsgDefinition(crs: string): string | undefined {
+  const code = crs.replace(/^EPSG:/i, '');
+  const listed = EPSG_DEFS[code];
+  if (listed) return listed;
+  const utm = /^(326|327|258)(\d\d)$/.exec(code);
+  const zone = Number(utm?.[2]);
+  if (!utm || zone < 1 || zone > 60) return undefined;
+  return `+proj=utm +zone=${zone}${utm[1] === '327' ? ' +south' : ''} +ellps=${utm[1] === '258' ? 'GRS80' : 'WGS84'} +towgs84=0,0,0,0,0,0,0 +units=m +no_defs`;
+}
+
 // Regional CRS with geographic bounds for auto-detection
 export const REGIONAL_CRS: CRSDefinition[] = [
   // Netherlands

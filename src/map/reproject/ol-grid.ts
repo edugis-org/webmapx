@@ -11,14 +11,13 @@ import { get as getProjection, transformExtent } from 'ol/proj';
 import { register } from 'ol/proj/proj4';
 import proj4 from 'proj4';
 import type { Extent } from 'ol/extent';
-import { EPSG_DEFS } from '../../utils/epsg-definitions';
+import { epsgDefinition } from '../../utils/epsg-definitions';
 import type { SourceTileGrid } from './tile-matrix-set';
 
 /** Teaches OL (through proj4) the source's CRS; throws for one webmapx has no definition of. */
 export function ensureSourceProjection(crs: string): void {
     if (getProjection(crs)) return;
-    const code = crs.replace(/^EPSG:/i, '');
-    const def = EPSG_DEFS[code];
+    const def = epsgDefinition(crs);
     if (!def) throw new Error(`reproject: no proj4 definition for ${crs}`);
     proj4.defs(crs, def);
     register(proj4);

@@ -6,7 +6,7 @@ import * as _ml from 'maplibre-gl';
 import { Protocol as PmtilesProtocol } from 'pmtiles';
 import { reprojectProtocol } from './reproject/maplibre-protocol';
 import { cogColormapProtocol, isCogColormapRequest } from './cog/maplibre-colormap';
-import { isWebMercator } from './cog/web-mercator';
+import { isWebMercator } from './cog/cog-crs';
 import { archiveProtocolOf, cogColormap } from './archive-urls';
 
 import { BaseAdapter } from './base-adapter';
@@ -317,7 +317,7 @@ export class MapLibreAdapter extends BaseAdapter implements IMap {
         return PMTILES_PROTOCOL;
     }
 
-    /** MapLibre draws Web Mercator tiles only, and nothing reprojects a COG for it. */
+    /** MapLibre draws Web Mercator tiles only; a COG in another CRS is reprojected for it when it has a colour table. */
     override canDrawSource(source: { type: string; url?: unknown; tiles?: unknown; crs?: unknown }): boolean {
         if (!super.canDrawSource(source)) return false;
         const url = Array.isArray(source.url) ? source.url[0] : source.url;

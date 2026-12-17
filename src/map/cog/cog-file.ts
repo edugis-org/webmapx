@@ -105,9 +105,10 @@ export async function readPixels(file: CogFile, level: CogLevel, window: PixelWi
     const colorOf = valueColorer(render);
     // GDAL's order: a nodata value says which pixels count, an alpha sample only without one.
     const alpha = file.nodata === undefined && file.alpha !== band ? file.alpha : undefined;
-    pool ??= new Pool();
+    // Decoding in workers; not in Node (the unit tests), which idle workers would keep from exiting.
+    if (typeof Worker !== 'undefined') pool ??= new Pool();
     const [values, opacity] = await level.image.readRasters({
-        window, samples: alpha === undefined ? [band] : [band, alpha], pool,
+        window, samples: alpha === undefined ? [band] : [band, alpha], ...(pool ? { pool } : {}),
     }) as unknown as ArrayLike<number>[];
     return (index, out, at) => {
         const stored = values[index];

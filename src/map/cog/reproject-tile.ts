@@ -1,7 +1,11 @@
-/** Trial: a Web Mercator tile out of a COG in another CRS, nearest neighbour, through an interpolated grid. */
+/**
+ * A Web Mercator tile out of a COG in another CRS, for an engine that cannot reproject: nearest
+ * neighbour, with the projection worked out on a grid and interpolated between, since projecting
+ * every pixel costs more than reading them. Compared with gdalwarp in `scripts/bench-cog-reproject.ts`.
+ */
 import proj4 from 'proj4';
 import type { RasterRender } from '../../utils/raster-colormap';
-import { EPSG_DEFS } from '../../utils/epsg-definitions';
+import { epsgDefinition } from '../../utils/epsg-definitions';
 import { insideImage, levelFor, readPixels, type CogFile, type PixelWindow } from './cog-file';
 
 const HALF_WORLD = 20037508.342789244;
@@ -12,10 +16,7 @@ const transforms = new Map<string, { toSource: Transform; toLngLat: Transform }>
 export function transformsFor(crs: string) {
     let found = transforms.get(crs);
     if (!found) {
-        const code = crs.replace(/^EPSG:/, '');
-        // UTM is a formula, not a list: WGS84 north and south, and ETRS89.
-        const utm = /^(326|327|258)(\d\d)$/.exec(code);
-        const def = EPSG_DEFS[code] ?? (utm ? `+proj=utm +zone=${Number(utm[2])}${utm[1] === '327' ? ' +south' : ''} +ellps=${utm[1] === '258' ? 'GRS80' : 'WGS84'} +towgs84=0,0,0 +units=m +no_defs` : undefined);
+        const def = epsgDefinition(crs);
         if (!def) throw new Error(`cog: no definition for ${crs}`);
         const forward = proj4('EPSG:3857', def);
         const geographic = proj4('EPSG:4326', def);
@@ -25,8 +26,11 @@ export function transformsFor(crs: string) {
     return found;
 }
 
-/** `cells`: how many grid cells a tile side is divided in; `size` projects every pixel exactly. */
-export async function reprojectTile(file: CogFile, render: RasterRender, z: number, x: number, y: number, size = 256, cells = 16): Promise<Uint8ClampedArray<ArrayBuffer> | null> {
+/**
+ * `cells`: grid cells along a tile side; `size` projects nearly every pixel. Low zooms get more:
+ * a tile of a continent bends more than 16 cells can follow.
+ */
+export async function reprojectTile(file: CogFile, render: RasterRender, z: number, x: number, y: number, size = 256, cells = z < 4 ? 64 : 16): Promise<Uint8ClampedArray<ArrayBuffer> | null> {
     const { toSource } = transformsFor(file.crs!);
     const span = (2 * HALF_WORLD) / 2 ** z;
     const west = -HALF_WORLD + x * span;

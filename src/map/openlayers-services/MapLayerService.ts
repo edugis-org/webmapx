@@ -1095,6 +1095,7 @@ export class MapLayerService implements ILayerService {
     private async createArchiveRasterLayer(layerId: string, url: string, sourceConfig: SourceConfig & { type: 'raster' }, style: SubLayerSpec): Promise<BaseLayer> {
         const { createCogLayer, createPmtilesRasterLayer } = await import('./archive-layers');
         const options = {
+            crs: (sourceConfig as { crs?: string }).crs,
             attribution: sourceConfig.attribution,
             minZoom: style.minzoom,
             maxZoom: style.maxzoom,

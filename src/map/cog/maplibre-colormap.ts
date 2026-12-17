@@ -5,11 +5,12 @@
  * that url thousands of characters long. So the source gets a short stand-in, as `reproject://`
  * does: `cog://colormap/<key>` answers the TileJSON, `cog://colormap/<key>/{z}/{x}/{y}` the tiles.
  *
- * The file has to be in Web Mercator: MapLibre has no reprojection of its own.
+ * MapLibre has no reprojection of its own: a file in another CRS is warped per tile (`reproject-tile.ts`).
  */
 import type { RasterRender } from '../../utils/raster-colormap';
+import type { CogFile } from './cog-file';
 import { archiveFileUrl, cogColormap } from '../archive-urls';
-import { isWebMercator } from './web-mercator';
+import { isWebMercator } from './cog-crs';
 
 const PREFIX = 'cog://colormap/';
 const TILE_SIZE = 256;
@@ -38,12 +39,11 @@ const toLngLat = (x: number, y: number): [number, number] => [
     (Math.atan(Math.sinh((y / HALF_WORLD) * Math.PI)) * 180) / Math.PI,
 ];
 
-async function reprojected(file: import('./cog-file').CogFile, render: RasterRender, key: string, z?: string, x?: string, y?: string): Promise<{ data: unknown }> {
+/** The same two answers for a file in another CRS. */
+async function reprojected(file: CogFile, render: RasterRender, key: string, z?: string, x?: string, y?: string): Promise<{ data: unknown }> {
     const { reprojectTile, transformsFor } = await import('./reproject-tile');
     if (z !== undefined) {
-        const start = performance.now();
         const rgba = await reprojectTile(file, render, Number(z), Number(x), Number(y));
-        performance.measure('cog-tile', { start });
         return { data: await createImageBitmap(rgba ? new ImageData(rgba, TILE_SIZE, TILE_SIZE) : new ImageData(1, 1)) };
     }
     const [west, south, east, north] = file.bbox;

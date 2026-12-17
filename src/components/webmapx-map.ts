@@ -1398,7 +1398,8 @@ export class WebmapxMapElement extends HTMLElement {
       // Not declared: the file knows. An engine that cannot draw its CRS would show nothing and say nothing.
       const { openCog } = await import('../map/cog/cog-file');
       const crs = (await openCog(info.data.href)).crs;
-      if (crs) info.raster.crs = crs;
+      if (!crs) return refuse('raster without a known projection');
+      info.raster.crs = crs;
     }
     const styleDoc = rasterStyle(info, styleKey);
     if (!styleDoc) return refuse('no drawable asset');
@@ -1406,7 +1407,7 @@ export class WebmapxMapElement extends HTMLElement {
     if (!this.isSourceSupportedByActiveEngine(source)) {
       const { crs, ...elsewhere } = source as SourceConfig & { crs?: string };
       return refuse(crs && this.isSourceSupportedByActiveEngine(elsewhere as SourceConfig)
-        ? `raster in ${crs}; this map can only draw rasters in Web Mercator`
+        ? `raster in ${crs}, which this map cannot draw`
         : 'raster; this map cannot draw it');
     }
     return this.buildExpandedStyleLayer({

@@ -6,7 +6,7 @@
  *
  * Main-thread side: no OpenLayers here; that lives in the worker.
  */
-import { EPSG_DEFS } from '../../utils/epsg-definitions';
+import { epsgDefinition } from '../../utils/epsg-definitions';
 import { parseReprojectUrl } from './reproject-url';
 import { loadTileMatrixSet, mercatorMaxZoom, truncateTileGrid } from './tile-matrix-set';
 import type { ReprojectSourceSpec } from '../../workers/reproject.worker';
@@ -35,7 +35,7 @@ export function loadReprojectSource(url: string, bounds?: Bounds): Promise<Repro
             if (!target) throw new Error(`reproject: not a valid reproject:// url (it needs #tms=…): ${url}`);
             const grid = truncateTileGrid(await loadTileMatrixSet(target.tms), target.maxLevel);
             // Checked here, where the error can name the source, rather than in every worker request.
-            if (!EPSG_DEFS[grid.crs.replace(/^EPSG:/i, '')]) throw new Error(`reproject: no proj4 definition for ${grid.crs}`);
+            if (!epsgDefinition(grid.crs)) throw new Error(`reproject: no proj4 definition for ${grid.crs}`);
             const latitude = bounds ? (bounds[1] + bounds[3]) / 2 : 0;
             return {
                 spec: { key: identity, template: target.template, grid, ...(bounds ? { bounds } : {}) },

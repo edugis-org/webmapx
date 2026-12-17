@@ -4,9 +4,9 @@
 // - classes in `pg:renders`: every class in its own colour, nodata and a value in no class
 //   transparent, the publisher's titles in the legend;
 // - measured values with a scale in the file and a released `renders` ramp: a colour bar;
-// - the same classes in EPSG:4326: OpenLayers reprojects them, MapLibre cannot and the tree
-//   says why under the layer's name, instead of a switch that springs back;
-// - an elevation model (`pg:look`), shaded.
+// - the same classes in EPSG:4326, reprojected;
+// - an elevation model (`pg:look`), shaded; one in EPSG:4326 is refused, and the tree says why
+//   under the layer's name, instead of a switch that springs back.
 import { geotiff } from './lib/geotiff.mjs';
 
 export const engines = ['maplibre', 'openlayers'];
@@ -27,6 +27,7 @@ const FILES = {
   'klassen/d.tif': geotiff({ ...mercator, size: 64, type: 'uint8', nodata: 0, value: quarters }),
   'graden/d.tif': geotiff({ epsg: 4326, bbox: [-80, -60, 80, 60], size: 64, type: 'uint8', nodata: 0, value: quarters }),
   'waarden/d.tif': geotiff({ ...mercator, size: 64, type: 'float32', value: (column, _row, n) => (column < n / 2 ? 0 : 100) }),
+  'hoogte-graden/d.tif': geotiff({ epsg: 4326, bbox: [-80, -60, 80, 60], size: 64, type: 'float32', value: (column) => column }),
   'hoogte/d.tif': geotiff({ ...mercator, size: 64, type: 'float32', value: (column, row) => ((column + row) % 8) * 200000 }),
 };
 
@@ -47,16 +48,17 @@ const child = (name, title) => ({ rel: 'child', href: `./${name}/collection.json
 const DOCS = {
   'catalog.json': {
     type: 'Catalog', id: 'lib', title: 'Library',
-    links: [child('klassen', 'Klassen'), child('graden', 'Graden'), child('waarden', 'Waarden'), child('hoogte', 'Hoogte'), child('weg', 'Weg')],
+    links: [child('klassen', 'Klassen'), child('graden', 'Graden'), child('waarden', 'Waarden'), child('hoogte', 'Hoogte'), child('hoogte-graden', 'Hoogte in graden'), child('weg', 'Weg')],
   },
   'klassen/collection.json': raster('Klassen', 'EPSG:3857', classes),
   // Its CRS is not declared: it has to come from the file.
   'graden/collection.json': raster('Graden', undefined, classes),
   'waarden/collection.json': raster('Waarden', 'EPSG:3857', { renders: { d: { assets: ['data'], colormap_name: 'rdylgn', rescale: [[0, 100]] } } }),
+  'hoogte-graden/collection.json': raster('Hoogte in graden', undefined, { 'pg:look': 'hillshade' }),
   'hoogte/collection.json': raster('Hoogte', 'EPSG:3857', { 'pg:look': 'hillshade' }),
 };
 
-export async function run({ page, engine, baseUrl }) {
+export async function run({ page, baseUrl }) {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.route(/^https:\/\/lib\.example\.test\//, (route) => {
@@ -149,14 +151,13 @@ export async function run({ page, engine, baseUrl }) {
   await off('waarden');
 
   await row('graden').click();
-  if (engine === 'openlayers') {
-    await until(shows(RED, BLUE, empty, empty), 'a raster in EPSG:4326 is not drawn');
-    await off('graden');
-  } else {
-    await until(async () => /EPSG:4326.*Web Mercator/.test(await note('graden')) || note('graden'), 'the tree does not say why the raster cannot be drawn');
-    if (await row('graden').evaluate((el) => el.checked)) fail('a raster that cannot be drawn is shown as on');
-    if (await onMap('graden')) fail('a raster that cannot be drawn is on the map');
-  }
+  await until(shows(RED, BLUE, empty, empty), 'a raster in EPSG:4326 is not drawn');
+  await off('graden');
+
+  await row('hoogte-graden').click();
+  await until(async () => /EPSG:4326/.test(await note('hoogte-graden')) || note('hoogte-graden'), 'the tree does not say why the raster cannot be drawn');
+  if (await row('hoogte-graden').evaluate((el) => el.checked)) fail('a raster that cannot be drawn is shown as on');
+  if (await onMap('hoogte-graden')) fail('a raster that cannot be drawn is on the map');
 
   // A collection that is gone: the reason, which goes away when the layer is tried again.
   await row('weg').click();

@@ -12,6 +12,7 @@
 //     known remaining exception because only the engine knows the source→layer
 //     mapping at removal time.
 
+import { isKnownCrs, isWebMercator } from './cog/cog-crs';
 import { MapStateStore } from '../store/map-state-store';
 import { registerMapLayer, unregisterMapLayer, reorderMapLayers } from './map-layer-registry';
 import type { TerrainSourceKind,
@@ -1366,7 +1367,10 @@ export abstract class BaseAdapter {
         const first = (value: unknown) => (Array.isArray(value) ? value[0] : value);
         const url = first(source.url) ?? first(source.tiles);
         const protocol = typeof url === 'string' ? /^([a-z][a-z0-9+.-]*):\/\//i.exec(url)?.[1]?.toLowerCase() : undefined;
-        return !(protocol && TILE_PROTOCOLS.has(protocol) && !this.tileProtocols().has(protocol));
+        if (protocol && TILE_PROTOCOLS.has(protocol) && !this.tileProtocols().has(protocol)) return false;
+        // A COG that cannot be placed would draw nothing and say nothing. Relief is computed from Web Mercator files only.
+        return protocol !== 'cog' || typeof source.crs !== 'string'
+            || (source.type === 'raster-dem' ? isWebMercator(source.crs) : isKnownCrs(source.crs));
     }
 
     canDrawLayerType(_type: string): boolean {
