@@ -4,18 +4,20 @@ const SIZES = { 2: 1, 3: 2, 4: 4, 12: 8 }; // ASCII, SHORT, LONG, DOUBLE
 
 /**
  * One band of `size` × `size` pixels over `bbox` [west, south, east, north], with one overview of
- * half the size. `value(column, row, size)` gives a pixel of either.
+ * half the size. `value(column, row, size)` gives a pixel of either. With `rgb` a pixel is three
+ * bytes and the file an image.
  */
-export function geotiff({ epsg, bbox, size, type, value, nodata, metadata }) {
+export function geotiff({ epsg, bbox, size, type, value, nodata, metadata, rgb = false }) {
   const geographic = epsg === 4326;
+  const samples = rgb ? 3 : 1;
   const images = [size, size / 2].map((n, index) => {
-    const pixels = type === 'float32' ? new Float32Array(n * n) : new Uint8Array(n * n);
-    for (let row = 0; row < n; row++) for (let column = 0; column < n; column++) pixels[row * n + column] = value(column, row, n);
+    const pixels = type === 'float32' ? new Float32Array(n * n) : new Uint8Array(n * n * samples);
+    for (let row = 0; row < n; row++) for (let column = 0; column < n; column++) pixels.set([value(column, row, n)].flat(), (row * n + column) * samples);
     const tags = [
       [254, 4, [index ? 1 : 0]], [256, 4, [n]], [257, 4, [n]],
-      [258, 3, [pixels.BYTES_PER_ELEMENT * 8]], [259, 3, [1]], [262, 3, [1]],
-      [273, 4, null], [277, 3, [1]], [278, 4, [n]], [279, 4, [pixels.byteLength]],
-      [339, 3, [type === 'float32' ? 3 : 1]],
+      [258, 3, Array(samples).fill(pixels.BYTES_PER_ELEMENT * 8)], [259, 3, [1]], [262, 3, [rgb ? 2 : 1]],
+      [273, 4, null], [277, 3, [samples]], [278, 4, [n]], [279, 4, [pixels.byteLength]],
+      [339, 3, Array(samples).fill(type === 'float32' ? 3 : 1)],
     ];
     if (!index) {
       tags.push(

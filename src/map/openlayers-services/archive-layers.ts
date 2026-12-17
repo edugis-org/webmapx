@@ -22,9 +22,10 @@ import type BaseLayer from 'ol/layer/Base';
 import { colorScale } from '@geomatico/maplibre-cog-protocol';
 import DataTile from 'ol/source/DataTile';
 import TileGrid from 'ol/tilegrid/TileGrid';
-import { archiveFileUrl, cogColormap, cogColorRamp, type CogColorRamp } from '../archive-urls';
+import { archiveFileUrl, cogColormap, cogColorRamp, cogMosaicAsset, type CogColorRamp } from '../archive-urls';
 import { openCog, readColored } from '../cog/cog-file';
 import { isWebMercator } from '../cog/cog-crs';
+import { createXYZ } from 'ol/tilegrid';
 import { ensureSourceProjection } from '../reproject/ol-grid';
 import type { RasterRender } from '../../utils/raster-colormap';
 
@@ -132,11 +133,15 @@ function rampExpression(ramp: CogColorRamp): unknown[] {
 export async function createCogLayer(url: string, options: ArchiveLayerOptions): Promise<BaseLayer> {
     const render = cogColormap(url);
     if (render) return createColormapLayer(archiveFileUrl(url), render, options);
+    const asset = cogMosaicAsset(url);
+    if (asset) return createMosaicLayer(archiveFileUrl(url), asset, options);
     const ramp = cogColorRamp(url);
     // OpenLayers reads the CRS from the file, but can only use one it has a definition of.
     if (options.crs && !isWebMercator(options.crs)) ensureSourceProjection(options.crs);
+    // Left to itself OpenLayers stretches an image between the statistics in the file, if it has any.
+    const bytes = !ramp && (await openCog(archiveFileUrl(url))).levels[0].image.getBitsPerSample() === 8;
     const source = new GeoTIFF({
-        sources: [{ url: archiveFileUrl(url) }],
+        sources: [{ url: archiveFileUrl(url), ...(bytes ? { min: 0, max: 255 } : {}) }],
         // A ramp works on the stored values; an image is shown as its bytes scaled to 0–1.
         normalize: !ramp,
         // JPEG-compressed COGs store YCbCr, which maplibre-cog-protocol shows as RGB.
@@ -183,6 +188,23 @@ async function createColormapLayer(url: string, render: RasterRender, options: A
             const rgba = await readColored(file, levels[z], [left, top, left + size, top + size], size, render);
             return new Uint8Array(rgba?.buffer ?? new ArrayBuffer(size * size * 4));
         },
+    });
+    return new WebGLTileLayer({ source, minZoom: options.minZoom, maxZoom: options.maxZoom, opacity: options.opacity });
+}
+
+/** Map sheets as one layer, in the same tiles MapLibre gets: a source per sheet would be hundreds of layers. */
+async function createMosaicLayer(listUrl: string, asset: string, options: ArchiveLayerOptions): Promise<BaseLayer> {
+    const { mosaicTile, mosaicZooms, openMosaic } = await import('../cog/mosaic');
+    const mosaic = await openMosaic(listUrl, asset);
+    const { maxzoom } = await mosaicZooms(mosaic);
+    const size = 256;
+    const source = new DataTile({
+        projection: 'EPSG:3857',
+        attributions: options.attribution,
+        wrapX: false,
+        tileGrid: createXYZ({ maxZoom: maxzoom, tileSize: size }),
+        tileSize: [size, size],
+        loader: async (z, x, y) => new Uint8Array((await mosaicTile(mosaic, z, x, y))?.buffer ?? new ArrayBuffer(size * size * 4)),
     });
     return new WebGLTileLayer({ source, minZoom: options.minZoom, maxZoom: options.maxZoom, opacity: options.opacity });
 }

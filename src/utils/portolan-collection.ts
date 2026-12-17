@@ -16,7 +16,7 @@
  * `renders` of STAC's render extension, see `raster-colormap.ts`).
  */
 import { collectionRenders, rampBetween, type NamedRasterRender } from './raster-colormap';
-import { cogColormapUrl } from '../map/archive-urls';
+import { cogColormapUrl, cogMosaicUrl } from '../map/archive-urls';
 
 /** Most rows a GeoParquet may have to be drawn from source (loaded whole as GeoJSON). */
 export const MAX_SOURCE_ROWS = 50_000;
@@ -47,7 +47,7 @@ export interface PortolanColumn {
   description?: string;
 }
 
-export type PortolanRenderPath = 'tiles' | 'geoparquet' | 'raster' | 'none';
+export type PortolanRenderPath = 'tiles' | 'geoparquet' | 'raster' | 'mosaic' | 'none';
 
 export interface PortolanCollectionInfo {
   url: string;
@@ -69,6 +69,12 @@ export interface PortolanCollectionInfo {
   rowCount?: number;
   /** A raster: its CRS when declared, the ways to colour it (the default first) and what it looks like otherwise. */
   raster?: { crs?: string; renders: NamedRasterRender[]; look: 'image' | 'hillshade' };
+  /**
+   * Images in map sheets: the list of items, the item asset holding the image, and one picture of
+   * the whole for when the sheets are too small to open. With `renderPath` `geoparquet` the list
+   * also has the outlines, and those are what is drawn when the sheets cannot be.
+   */
+  mosaic?: { list: string; asset: string; overview?: { href: string; crs: string } };
   renderPath: PortolanRenderPath;
   /** Why the collection cannot be drawn, when `renderPath` is `none`. */
   notDrawable?: string;
@@ -215,6 +221,27 @@ function rasterInfo(collection: Json, dataKey: string, data: Json): NonNullable<
     : { ...base, look: 'hillshade' };
 }
 
+/** The collection's map sheets: PolderGIS's kind `mosaic`, or items with an asset that is an RGB image. */
+function mosaicInfo(collection: Json, entries: [string, Json][], url: string): PortolanCollectionInfo['mosaic'] {
+  const list = entries.find(([, a]) => roles(a).includes('collection-mirror') && mediaType(a) === PARQUET_MEDIA_TYPE);
+  const href = list && fetchableUrl(list[1].href, url);
+  if (!href) return undefined;
+  const isImage = (asset: unknown): asset is Json => {
+    if (!isRecord(asset) || mediaType(asset) !== COG_MEDIA_TYPE || !roles(asset).includes('data')) return false;
+    const names = (Array.isArray(asset.bands) ? asset.bands.filter(isRecord) : []).map((b) => b['eo:common_name'] ?? b.name);
+    // In this order: the first three bands are what is shown.
+    return names.slice(0, 3).join() === 'red,green,blue';
+  };
+  const described = Object.entries(isRecord(collection.item_assets) ? collection.item_assets : {}).filter(([, a]) => isImage(a));
+  const asset = (described.find(([, a]) => roles(a as Json).includes('visual')) ?? described[0])?.[0]
+    ?? (collection['pg:kind'] === 'mosaic' ? 'data' : undefined);
+  if (!asset) return undefined;
+  const overview = entries.find(([, a]) => roles(a).includes('overview') && mediaType(a) === COG_MEDIA_TYPE)?.[1];
+  const overviewHref = overview && fetchableUrl(overview.href, url);
+  const crs = str(overview?.['proj:code']);
+  return { list: href, asset, ...(overviewHref && crs ? { overview: { href: overviewHref, crs } } : {}) };
+}
+
 /** Reads what a viewer needs from a collection document fetched from `url`. */
 export function readPortolanCollection(collection: Json, url: string): PortolanCollectionInfo {
   const assets = isRecord(collection.assets) ? collection.assets : {};
@@ -259,6 +286,7 @@ export function readPortolanCollection(collection: Json, url: string): PortolanC
     data = { href: dataHref, format, ...(size !== undefined ? { size } : {}) };
   }
 
+  const mosaic = visual ? undefined : mosaicInfo(collection, entries, url);
   let renderPath: PortolanRenderPath = 'none';
   let notDrawable: string | undefined;
   if (visual) {
@@ -269,6 +297,8 @@ export function readPortolanCollection(collection: Json, url: string): PortolanC
     else notDrawable = `too large to draw without map tiles (${rowCount !== undefined ? `${rowCount} rows` : 'size unknown'}); the collection has no PMTiles "visual" asset`;
   } else if (data?.format === 'cog') {
     renderPath = 'raster';
+  } else if (mosaic) {
+    renderPath = 'mosaic';
   } else {
     notDrawable = data?.format === 'parquet' ? 'a table without geometry' : 'no drawable asset';
   }
@@ -291,6 +321,7 @@ export function readPortolanCollection(collection: Json, url: string): PortolanC
     ...(thumbnail ? { thumbnail } : {}),
     columns,
     ...(rowCount !== undefined ? { rowCount } : {}),
+    ...(mosaic ? { mosaic } : {}),
     ...(renderPath === 'raster' && dataAsset ? { raster: rasterInfo(collection, dataAsset[0], dataAsset[1]) } : {}),
     renderPath,
     ...(notDrawable ? { notDrawable } : {}),
@@ -333,6 +364,38 @@ export function rasterStyle(info: PortolanCollectionInfo, key?: string): Json | 
       ...(classed ? { paint: { 'raster-resampling': 'nearest' } } : {}),
     }],
   };
+}
+
+/** The source map sheets are drawn from. */
+export function mosaicSource(info: PortolanCollectionInfo): Json | null {
+  if (!info.mosaic) return null;
+  return { type: 'raster', url: cogMosaicUrl(info.mosaic.list, info.mosaic.asset), ...(info.attribution ? { attribution: info.attribution } : {}) };
+}
+
+/**
+ * Map sheets as a style: from `switchZoom` the images, over the overview when there is one; below
+ * it the overview, or else the outlines of the sheets.
+ */
+export function mosaicStyle(info: PortolanCollectionInfo, switchZoom: number): Json | null {
+  const sheets = mosaicSource(info);
+  if (!sheets || !info.mosaic) return null;
+  const attribution = info.attribution ? { attribution: info.attribution } : {};
+  const outlines = info.mosaic.overview ? null : collectionSource(info);
+  const sources: Json = { sheets };
+  const layers: Json[] = [];
+  if (info.mosaic.overview) {
+    sources.overview = { type: 'raster', url: `cog://${info.mosaic.overview.href}`, crs: info.mosaic.overview.crs, ...attribution };
+    layers.push({ id: 'overview', type: 'raster', source: 'overview' });
+  } else if (outlines) {
+    sources.outlines = outlines;
+    layers.push({
+      id: 'outlines', type: 'fill', source: 'outlines', maxzoom: switchZoom,
+      metadata: { label: 'Map sheets (zoom in to see the images)' },
+      paint: { 'fill-color': '#444444', 'fill-opacity': 0.15, 'fill-outline-color': '#444444' },
+    });
+  }
+  layers.push({ id: 'sheets', type: 'raster', source: 'sheets', minzoom: switchZoom });
+  return { version: 8, sources, layers };
 }
 
 /** Strips any wrapper and query, for comparing two references to one file. */

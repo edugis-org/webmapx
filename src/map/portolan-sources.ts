@@ -13,7 +13,7 @@
  * collection without tiles, a GeoJSON source the GeoJSON loader then reads from
  * `geoparquet://…`).
  */
-import { readPortolanCollection, isStacCollection, ownStyleLayers, rasterSource, type PortolanCollectionInfo } from '../utils/portolan-collection';
+import { readPortolanCollection, isStacCollection, mosaicSource, ownStyleLayers, rasterSource, type PortolanCollectionInfo } from '../utils/portolan-collection';
 
 export const PORTOLAN_PREFIX = 'portolan://';
 
@@ -82,6 +82,8 @@ export async function resolvePortolanSources(sources: Record<string, any>): Prom
     if (info.renderPath === 'tiles' && info.visual) {
       s.type = 'vector';
       s.url = `pmtiles://${info.visual.href}`;
+    } else if (info.mosaic && (info.renderPath === 'mosaic' || s.type === 'raster')) {
+      Object.assign(s, mosaicSource(info));
     } else if (info.renderPath === 'geoparquet' && info.data) {
       s.type = 'geojson';
       delete s.url;

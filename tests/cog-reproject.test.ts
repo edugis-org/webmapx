@@ -8,6 +8,7 @@ import proj4 from 'proj4';
 import { geotiff } from '../scripts/ui-tests/lib/geotiff.mjs';
 import { openCog } from '../src/map/cog/cog-file';
 import { isKnownCrs, isWebMercator } from '../src/map/cog/cog-crs';
+import { mosaicOf, sheetsAt } from '../src/map/cog/mosaic';
 import { reprojectTile } from '../src/map/cog/reproject-tile';
 import { epsgDefinition } from '../src/utils/epsg-definitions';
 
@@ -71,4 +72,29 @@ test('projections: the list, UTM by formula, Web Mercator under its old codes', 
     assert.ok(isKnownCrs('EPSG:28992') && isKnownCrs('EPSG:25831') && isKnownCrs('EPSG:32733') && isKnownCrs('EPSG:900913'));
     assert.ok(!isKnownCrs('EPSG:32661') && !isKnownCrs('EPSG:99999'));
     assert.ok(isWebMercator('epsg:3857') && !isWebMercator('EPSG:4326'));
+});
+
+test('an image is blended between pixels, and not across its edge', async () => {
+    const bytes = geotiff({ epsg: 3857, bbox: [0, 0, HALF_WORLD, HALF_WORLD], size: 4, type: 'uint8', rgb: true, value: (column: number) => [column * 60, 0, 200] });
+    await withFile(bytes, async (url) => {
+        const rgba = (await reprojectTile(await openCog(url), undefined, 0, 0, 0))!;
+        const pixel = (column: number, row: number) => [...rgba.subarray((row * 256 + column) * 4, (row * 256 + column) * 4 + 4)];
+        assert.deepEqual(pixel(120, 60), [0, 0, 0, 0], 'west of the image');
+        assert.deepEqual(pixel(128, 60), [0, 0, 200, 255], 'its first pixel is not mixed with nothing');
+        const row = Array.from({ length: 128 }, (_, i) => pixel(128 + i, 60)[0]);
+        assert.ok(row.every((v, i) => !i || v >= row[i - 1]) && new Set(row).size > 40, 'steps between the pixels');
+    });
+});
+
+test('map sheets: side by side they are one layer, on top of each other they are not', () => {
+    const sheet = (id: string, xmin: number, ymin: number, href: string | null = `./${id}.tif`) => (
+        { id, title: `Sheet ${id}`, bbox: { xmin, ymin, xmax: xmin + 0.1, ymax: ymin + 0.1 }, assets: { data: href && { href } } });
+    const rows = [sheet('a', 5, 52), sheet('b', 5.1, 52), sheet('c', 5, 52.1), sheet('none', 5.1, 52.1, null), sheet('odd', 5.1, 52.1, 'file:///etc/x')];
+    const mosaic = mosaicOf(rows, 'https://a.org/p/items.parquet', 'data');
+    assert.deepEqual(mosaic.sheets.map((s) => s.url), ['a', 'b', 'c'].map((n) => `https://a.org/p/${n}.tif`));
+    assert.deepEqual(mosaic.bounds.map((v) => Number(v.toFixed(3))), [5, 52, 5.2, 52.2]);
+    assert.equal(mosaic.switchZoom, 9.5, 'the first half zoom at which a sheet is 96 pixels wide');
+    assert.deepEqual(sheetsAt(mosaic, 5.15, 52.05).map((s) => s.title), ['Sheet b']);
+    assert.throws(() => mosaicOf([2000, 2010, 2020].map((y) => sheet(String(y), 5, 52)), 'https://a.org/i.parquet', 'data'), /on top of each other/);
+    assert.throws(() => mosaicOf(rows, 'https://a.org/i.parquet', 'rgb'), /no sheets/);
 });

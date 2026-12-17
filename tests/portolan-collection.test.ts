@@ -9,6 +9,7 @@ import {
     fallbackStyle,
     isStacCollection,
     MAX_SOURCE_ROWS,
+    mosaicStyle,
     ownStyleLayers,
     portolanLayerMetadata,
     rasterStyle,
@@ -168,6 +169,34 @@ test('a raster is drawn from its COG: as an image, in its published colours, or 
     assert.deepEqual(cogColormap(source(rasterStyle(measured)).url)?.stops.map((s) => s.value), [2, 8]);
     assert.equal(source(rasterStyle(read({}))).type, 'raster-dem');
     assert.equal(source(rasterStyle(read({}, [{ data_type: 'uint8' }]))).type, 'raster');
+});
+
+test('map sheets: one COG per item, from the list of items', () => {
+    const cog = { type: 'image/tiff; application=geotiff; profile=cloud-optimized', roles: ['data'] };
+    const bands = (...names: string[]) => names.map((name) => ({ name }));
+    const list = { href: './items.parquet', type: 'application/vnd.apache.parquet', roles: ['data', 'collection-mirror'] };
+    const photos = readPortolanCollection({
+        type: 'Collection', id: 'p', 'table:row_count': 4, 'table:primary_geometry': 'geometry', assets: { items: list },
+        item_assets: { rgbnir: { ...cog, bands: bands('red', 'green', 'blue', 'nir') }, rgb: { ...cog, roles: ['data', 'visual'], bands: bands('red', 'green', 'blue') } },
+    }, 'https://a.org/p/collection.json');
+    assert.equal(photos.renderPath, 'geoparquet', 'the outlines, for a map that cannot draw the sheets');
+    assert.deepEqual(photos.mosaic, { list: 'https://a.org/p/items.parquet', asset: 'rgb' });
+    const style = mosaicStyle(photos, 10) as any;
+    assert.equal(style.sources.sheets.url, 'cog://https://a.org/p/items.parquet#mosaic:rgb');
+    assert.deepEqual(style.layers.map((l: any) => [l.type, l.minzoom, l.maxzoom]), [['fill', undefined, 10], ['raster', 10, undefined]]);
+
+    // PolderGIS: the list is not the data, and there is a picture of the whole.
+    const scans = readPortolanCollection({
+        type: 'Collection', id: 's', 'pg:kind': 'mosaic',
+        assets: { 'item-mirror': { ...list, roles: ['collection-mirror'] }, overview: { ...cog, href: './o.tif', roles: ['visual', 'overview'], 'proj:code': 'EPSG:3857' } },
+    }, 'https://a.org/s/collection.json');
+    assert.equal(scans.renderPath, 'mosaic');
+    assert.deepEqual(scans.mosaic, { list: 'https://a.org/s/items.parquet', asset: 'data', overview: { href: 'https://a.org/s/o.tif', crs: 'EPSG:3857' } });
+    assert.deepEqual((mosaicStyle(scans, 10) as any).layers.map((l: any) => l.source), ['overview', 'sheets']);
+
+    // Measurements are not a picture: without colours for them only the outlines are drawn.
+    const values = readPortolanCollection({ type: 'Collection', id: 'v', assets: { items: list }, item_assets: { data: { ...cog, bands: bands('depth') } } }, 'https://a.org/v/collection.json');
+    assert.equal(values.mosaic, undefined);
 });
 
 test('table-only collections say why they are not drawn', async () => {

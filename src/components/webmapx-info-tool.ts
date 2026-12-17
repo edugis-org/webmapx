@@ -499,10 +499,13 @@ export class WebmapxInfoTool extends WebmapxBaseTool {
         const layers = Object.entries(this.adapter.store.getState().mapLayers ?? {}) as [string, Record<string, unknown>][];
         const asked = layers.filter(([, m]) => typeof m?.cogUrl === 'string' && m.visible !== false && isQueryableMetadata(m));
         if (asked.length === 0) return [];
-        const { cogValueAt } = await import('../map/cog/cog-point');
+        const { cogValueAt, mosaicValueAt } = await import('../map/cog/cog-point');
         const answers = await Promise.all(asked.map(async ([layerId, m]): Promise<FeatureInfo[]> => {
             try {
-                const properties = await cogValueAt(m.cogUrl as string, [lngLat[0], lngLat[1]], zoom, cleanRender(m.colormap));
+                const at: [number, number] = [lngLat[0], lngLat[1]];
+                const properties = typeof m.cogMosaic === 'string'
+                    ? await mosaicValueAt(m.cogUrl as string, m.cogMosaic, at, zoom)
+                    : await cogValueAt(m.cogUrl as string, at, zoom, cleanRender(m.colormap));
                 return properties ? [{ layerId, layerTitle: typeof m.label === 'string' ? m.label : layerId, properties, source: 'raster' }] : [];
             } catch (error) {
                 console.warn(`[info-tool] ${m.cogUrl} could not be read`, error);

@@ -5,9 +5,7 @@ import { renderMapLibrePrintMap } from './maplibre-services/print-map';
 import * as _ml from 'maplibre-gl';
 import { Protocol as PmtilesProtocol } from 'pmtiles';
 import { reprojectProtocol } from './reproject/maplibre-protocol';
-import { cogColormapProtocol, isCogColormapRequest } from './cog/maplibre-colormap';
-import { isWebMercator } from './cog/cog-crs';
-import { archiveProtocolOf, cogColormap } from './archive-urls';
+import { cogTileProtocol, isCogTileRequest } from './cog/maplibre-cog';
 
 import { BaseAdapter } from './base-adapter';
 import { MapCoreService } from './maplibre-services/MapCoreService';
@@ -28,9 +26,9 @@ const BACKGROUND_LAYER_ID = 'webmapx-background-color';
 // The protocol is global to maplibre-gl, so every map (main, sub, print) has it.
 _ml.addProtocol('pmtiles', new PmtilesProtocol({ metadata: true }).tile);
 // `cog://<url>` raster sources, maplibre-cog-protocol's convention (`#color:` and
-// `#dem` in the fragment), and webmapx's own `#colormap:`. Imported on first use: geotiff is not small.
+// `#dem` in the fragment), and what webmapx draws itself (`cog/maplibre-cog.ts`). Imported on first use: geotiff is not small.
 _ml.addProtocol('cog', async (params) => {
-    if (isCogColormapRequest(params.url)) return cogColormapProtocol(params) as any;
+    if (isCogTileRequest(params.url)) return cogTileProtocol(params) as any;
     const { cogProtocol } = await import('@geomatico/maplibre-cog-protocol');
     return cogProtocol(params);
 });
@@ -315,13 +313,6 @@ export class MapLibreAdapter extends BaseAdapter implements IMap {
     /** `pmtiles://`, `cog://` and `reproject://`, registered with MapLibre at the top of this module. */
     protected tileProtocols(): ReadonlySet<string> {
         return PMTILES_PROTOCOL;
-    }
-
-    /** MapLibre draws Web Mercator tiles only; a COG in another CRS is reprojected for it when it has a colour table. */
-    override canDrawSource(source: { type: string; url?: unknown; tiles?: unknown; crs?: unknown }): boolean {
-        if (!super.canDrawSource(source)) return false;
-        const url = Array.isArray(source.url) ? source.url[0] : source.url;
-        return archiveProtocolOf(url) !== 'cog' || typeof source.crs !== 'string' || isWebMercator(source.crs) || cogColormap(url) !== null;
     }
 
 }

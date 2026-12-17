@@ -147,6 +147,41 @@ export async function readPixels(file: CogFile, level: CogLevel, window: PixelWi
     };
 }
 
+/**
+ * A window that lies inside the image, as the picture it is: RGBA, transparent where the file has
+ * no data. More than 8 bits are scaled down over their whole range.
+ */
+export async function readImage(file: CogFile, level: CogLevel, window: PixelWindow): Promise<Uint8ClampedArray<ArrayBuffer>> {
+    if (typeof Worker !== 'undefined') pool ??= new Pool();
+    const workers = pool ? { pool } : {};
+    const full = file.levels[0].image;
+    const isRgb = full.fileDirectory.PhotometricInterpretation === 2;
+    const withAlpha = isRgb && file.alpha !== undefined;
+    // With `enableAlpha` every sample of the file comes back, not only the alpha one.
+    const samples = withAlpha ? full.getSamplesPerPixel() : 3;
+    // For anything but RGB, readRGB converts and drops the rest, so what says "no data" is read beside it.
+    const marker = isRgb ? undefined : file.nodata !== undefined && full.getSamplesPerPixel() === 1 ? 0 : file.alpha;
+    const [pixels, marks] = await Promise.all([
+        level.image.readRGB({ window, enableAlpha: withAlpha, interleave: true, ...workers }) as unknown as Promise<ArrayLike<number>>,
+        marker === undefined ? null : level.image.readRasters({ window, samples: [marker], ...workers }) as unknown as Promise<ArrayLike<number>[]>,
+    ]);
+    const bits = full.getBitsPerSample();
+    const scale = isRgb && bits > 8 && full.getSampleFormat() === 1 ? 255 / (2 ** bits - 1) : 1;
+    const count = (window[2] - window[0]) * (window[3] - window[1]);
+    const out = new Uint8ClampedArray(count * 4);
+    for (let i = 0; i < count; i++) {
+        const at = i * samples;
+        const [r, g, b] = [pixels[at], pixels[at + 1], pixels[at + 2]];
+        if (isRgb && file.nodata !== undefined && r === file.nodata && g === file.nodata && b === file.nodata) continue;
+        if (marks && (marker === file.alpha ? marks[0][i] === 0 : marks[0][i] === file.nodata)) continue;
+        out[i * 4] = r * scale;
+        out[i * 4 + 1] = g * scale;
+        out[i * 4 + 2] = b * scale;
+        out[i * 4 + 3] = withAlpha && file.nodata === undefined ? pixels[at + file.alpha!] * scale : 255;
+    }
+    return out;
+}
+
 /** A window, which may reach outside the image, as `size` × `size` RGBA pixels by nearest neighbour; null when it is all outside. */
 export async function readColored(
     file: CogFile, level: CogLevel, window: PixelWindow, size: number, render: RasterRender,

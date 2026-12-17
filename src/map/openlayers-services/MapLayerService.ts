@@ -839,7 +839,17 @@ export class MapLayerService implements ILayerService {
         }
     }
 
-    private async createLayer(
+    private async createLayer(layerId: string, style: SubLayerSpec, sourceConfig: SourceConfig): Promise<BaseLayer | null> {
+        const layer = await this.buildLayer(layerId, style, sourceConfig);
+        // OpenLayers counts zoom in 256-px world tiles, one more than a style does. It leaves out the
+        // lower limit itself and takes in the upper one, where a style does the opposite.
+        const limit = (zoom: number) => zoom + 1 - 1e-6;
+        if (typeof style.minzoom === 'number') layer?.setMinZoom(limit(style.minzoom));
+        if (typeof style.maxzoom === 'number') layer?.setMaxZoom(limit(style.maxzoom));
+        return layer;
+    }
+
+    private async buildLayer(
         layerId: string,
         style: SubLayerSpec,
         sourceConfig: SourceConfig

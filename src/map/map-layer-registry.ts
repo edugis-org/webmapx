@@ -1,5 +1,5 @@
 import type { MapStateStore } from '../store/map-state-store';
-import { archiveFileUrl, archiveProtocolOf, cogColormap } from './archive-urls';
+import { archiveFileUrl, archiveProtocolOf, cogColormap, cogMosaicAsset } from './archive-urls';
 
 export function registerMapLayer(store: MapStateStore, layer: any): void {
     const metadata = (layer?.metadata && typeof layer.metadata === 'object')
@@ -68,10 +68,13 @@ export function registerMapLayer(store: MapStateStore, layer: any): void {
             const url = (src as any)?.url;
             const first = Array.isArray(url) ? url[0] : url;
             if (archiveProtocolOf(first) !== 'cog') continue;
+            // An overview beside map sheets says less about a place than the sheets do.
+            const mosaic = cogMosaicAsset(first);
+            if (metadata.cogUrl && !mosaic) continue;
             metadata.cogUrl = archiveFileUrl(first);
+            if (mosaic) metadata.cogMosaic = mosaic;
             const colormap = cogColormap(first);
             if (colormap && !metadata.colormap) metadata.colormap = colormap;
-            break;
         }
     }
     // Layers added inline (e.g. discovered via "Add layer from URL") carry their

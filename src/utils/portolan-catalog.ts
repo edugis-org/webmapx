@@ -275,7 +275,6 @@ export async function readPortolanTree(
 
 /** Why a layer of this kind cannot be switched on; undefined when it can, or when only opening it will tell. */
 export function notDrawableKind(kind: string | undefined): string | undefined {
-  if (kind === 'mosaic') return 'map sheets (mosaic), not supported yet';
   if (kind === 'table') return 'table without a map';
   return undefined;
 }

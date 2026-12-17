@@ -10,6 +10,7 @@
  * `#colormap:<json>` is webmapx's own: a table of values and colours (a
  * `RasterRender`, URL-encoded), which the library's `#color:` cannot express.
  * The legend reads the same fragment, so it explains exactly what is drawn.
+ * `#mosaic:<asset>` is too: the file is then a list of map sheets, see `cog/mosaic.ts`.
  */
 import { cleanRender, type RasterRender } from '../utils/raster-colormap';
 
@@ -27,6 +28,20 @@ export function archiveFileUrl(url: string): string {
     const inner = url.replace(/^(pmtiles|cog):\/\//, '');
     const hash = inner.indexOf('#');
     return hash >= 0 ? inner.slice(0, hash) : inner;
+}
+
+const MOSAIC = '#mosaic:';
+
+/** `cog://<list>#mosaic:<asset>`: the COGs named `asset` of the STAC items in a GeoParquet list, as one layer. */
+export function cogMosaicUrl(listUrl: string, asset: string): string {
+    return `cog://${listUrl}${MOSAIC}${encodeURIComponent(asset)}`;
+}
+
+/** The asset a `cog://…#mosaic:` url names; null for any other url. */
+export function cogMosaicAsset(url: unknown): string | null {
+    if (archiveProtocolOf(url) !== 'cog') return null;
+    const at = (url as string).indexOf(MOSAIC);
+    return at < 0 ? null : decodeURIComponent((url as string).slice(at + MOSAIC.length)) || null;
 }
 
 export interface CogColorRamp {

@@ -8,9 +8,21 @@ import { colormapClass, type RasterRender } from '../../utils/raster-colormap';
 import { wrapLongitude } from '../../utils/point-feature-info';
 import { isWebMercator } from './cog-crs';
 import { levelFor, openCog, readPoint } from './cog-file';
+import { openMosaic, sheetsAt } from './mosaic';
 import { transformsFor } from './reproject-tile';
 
 const HALF_WORLD = 20037508.342789244;
+
+/** The same for map sheets: the sheet's name and its values. Null where the sheets are not drawn. */
+export async function mosaicValueAt(listUrl: string, asset: string, at: [number, number], zoom: number): Promise<Record<string, unknown> | null> {
+    const mosaic = await openMosaic(listUrl, asset);
+    if (zoom < mosaic.switchZoom) return null;
+    for (const sheet of sheetsAt(mosaic, wrapLongitude(at[0]), at[1])) {
+        const values = await cogValueAt(sheet.url, at, zoom);
+        if (values) return { ...(sheet.title ? { sheet: sheet.title } : {}), ...values };
+    }
+    return null;
+}
 
 /**
  * The value of the raster at a place, as properties: `class` (its legend text) and `value`, or

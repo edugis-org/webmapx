@@ -27,6 +27,7 @@ import {
 import { resolveLegendRoleForLayer } from './internal/legend-role-policy';
 import { resolveGeoJSONSources, type MapViewContext, type PagedSourceContinuation } from '../map/geojson-loader';
 import { archiveProtocolOf } from '../map/archive-urls';
+import { metadataLabel } from '../utils/layer-label';
 import { resolvePortolanSources, portolanTarget, loadPortolanCollection } from '../map/portolan-sources';
 import { nodeOffers } from '../utils/portolan-catalog';
 import { viewBox } from '../map/wfs-requests';
@@ -56,6 +57,8 @@ import {
   bindStyleToCollection,
   fallbackStyle,
   isStacCollection,
+  mosaicSource,
+  mosaicStyle,
   portolanLayerMetadata,
   chosenRender,
   rasterStyle,
@@ -1174,6 +1177,7 @@ export class WebmapxMapElement extends HTMLElement {
         if (typeof entry.source === 'string' && mappedSource) {
           sourceAlias.set(entry.source, mappedSource);
         }
+        const label = metadataLabel(this.getLayerMetadata(entry as { metadata?: Record<string, unknown> }));
         return {
           id: typeof entry.id === 'string' ? `style:${entry.id}` : undefined,
           type: entry.type as string,
@@ -1184,6 +1188,8 @@ export class WebmapxMapElement extends HTMLElement {
           paint: entry.paint as Record<string, unknown> | undefined,
           layout: entry.layout as Record<string, unknown> | undefined,
           filter: entry.filter as unknown[] | undefined,
+          // The layer's own name, for the legend.
+          ...(label ? { metadata: { label } } : {}),
         };
       });
 
@@ -1351,6 +1357,12 @@ export class WebmapxMapElement extends HTMLElement {
       return null;
     };
     if (info.renderPath === 'none') return refuse(info.notDrawable ?? 'unknown reason');
+    if (info.mosaic) {
+      const drawn = await this.expandPortolanMosaic(layer, info, scopedPrefix);
+      if (typeof drawn !== 'string') return drawn;
+      if (info.renderPath === 'mosaic') return refuse(drawn);
+      console.warn(`[webmapx-map] ${collectionUrl}: drawing the outlines of the map sheets only: ${drawn}`);
+    }
     if (info.renderPath === 'raster') return this.expandPortolanRaster(layer, info, scopedPrefix, styleKey, refuse);
 
     // A named style (`#style-key`) when the config asks for one, else the default.
@@ -1384,6 +1396,33 @@ export class WebmapxMapElement extends HTMLElement {
     } as AnyLayerConfig;
     // Sources are already absolute, so no style URL to resolve them against.
     return this.buildExpandedStyleLayer(withCollectionMetadata, styleDoc, null, scopedPrefix);
+  }
+
+  /** Map sheets (one COG per item) as one layer, or why that cannot be. */
+  private async expandPortolanMosaic(
+    layer: AnyLayerConfig,
+    info: ReturnType<typeof readPortolanCollection>,
+    scopedPrefix: string,
+  ): Promise<LayerInformation | string> {
+    const source = mosaicSource(info) as unknown as SourceConfig;
+    if (!this.isSourceSupportedByActiveEngine(source)) return 'raster map sheets; this map cannot draw them';
+    try {
+      const { openMosaic } = await import('../map/cog/mosaic');
+      const { openCog } = await import('../map/cog/cog-file');
+      const { isKnownCrs } = await import('../map/cog/cog-crs');
+      const mosaic = await openMosaic(info.mosaic!.list, info.mosaic!.asset);
+      const { crs } = await openCog(mosaic.sheets[0].url);
+      if (crs && !isKnownCrs(crs)) return `raster in ${crs}, which this map cannot draw`;
+      const styleDoc = mosaicStyle(info, mosaic.switchZoom);
+      const expanded = styleDoc && this.buildExpandedStyleLayer({
+        ...layer,
+        title: layer.title ?? info.title,
+        metadata: { ...portolanLayerMetadata(info), ...(this.getLayerMetadata(layer) ?? {}) },
+      } as AnyLayerConfig, styleDoc, null, scopedPrefix);
+      return expanded || 'no drawable asset';
+    } catch (error) {
+      return `the map sheets could not be read (${(error as Error).message})`;
+    }
   }
 
   /** A raster collection: its COG in the colours the collection names, or why this map cannot draw it. */
