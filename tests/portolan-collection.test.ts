@@ -8,11 +8,14 @@ import {
     collectionStyles,
     fallbackStyle,
     isStacCollection,
+    isStacItem,
+    itemAsCollection,
     MAX_SOURCE_ROWS,
     mosaicStyle,
     ownStyleLayers,
     portolanLayerMetadata,
     rasterStyle,
+    MAX_ITEM_LAYERS,
     readPortolanCollection,
     resolveWrappedUrl,
 } from '../src/utils/portolan-collection';
@@ -197,6 +200,42 @@ test('map sheets: one COG per item, from the list of items', () => {
     // Measurements are not a picture: without colours for them only the outlines are drawn.
     const values = readPortolanCollection({ type: 'Collection', id: 'v', assets: { items: list }, item_assets: { data: { ...cog, bands: bands('depth') } } }, 'https://a.org/v/collection.json');
     assert.equal(values.mosaic, undefined);
+});
+
+test('a collection without a map of its own: its items are the maps', () => {
+    const cog = { type: 'image/tiff; application=geotiff; profile=cloud-optimized', roles: ['data'], 'proj:code': 'EPSG:4326' };
+    const links = [{ rel: 'item', href: './a/a.json', title: 'A' }, { rel: 'item', href: './b/b%20c.json' }, { rel: 'item', href: 'file:///etc/x' }];
+    const doc = { type: 'Collection', id: 'c', license: 'CC-BY-4.0', providers: [{ name: 'Maker', roles: ['producer'] }], renders: { x: {} }, assets: {}, links };
+    const info = readPortolanCollection(doc, 'https://a.org/c/collection.json');
+    assert.equal(info.renderPath, 'none');
+    assert.deepEqual(info.items, [{ title: 'A', url: 'https://a.org/c/a/a.json' }, { title: 'b c', url: 'https://a.org/c/b/b%20c.json' }]);
+    const tiles = { ...doc, links: Array.from({ length: MAX_ITEM_LAYERS + 1 }, (_, i) => ({ rel: 'item', href: `./${i}.json` })) };
+    assert.equal(readPortolanCollection(tiles, info.url).items, undefined, 'so many are tiles, not maps');
+    const drawn = { ...doc, assets: { data: { ...cog, href: './d.tif' } } };
+    assert.equal(readPortolanCollection(drawn, info.url).items, undefined, 'it has a map');
+
+    // The first colours are about the second file, the next about the first.
+    const item = {
+        type: 'Feature', id: 'a', bbox: [1, 2, 3, 4], properties: { title: 'Item A' }, links: [],
+        assets: { both: { ...cog, href: './both.tif' }, one: { ...cog, href: './one.tif' } },
+        renders: {
+            one: { assets: ['one'], rescale: [[0, 10]], colormap_name: 'ylgn' },
+            two: { assets: ['both'], bidx: [2], rescale: [[0, 8]], colormap_name: 'magma' },
+        },
+    };
+    assert.ok(isStacItem(item) && !isStacItem(doc));
+    const map = readPortolanCollection(itemAsCollection(item, doc), 'https://a.org/c/a/a.json');
+    assert.deepEqual([map.title, map.attribution, map.bbox, map.renderPath], ['Item A', '© Maker, CC-BY-4.0', [1, 2, 3, 4], 'raster']);
+    const url = (key?: string) => (rasterStyle(map, key) as any).sources.data.url as string;
+    assert.ok(url().startsWith('cog://https://a.org/c/a/one.tif#'));
+    assert.equal(cogColormap(url())!.stops[0].color, '#ffffe5');
+    assert.ok(url('two').startsWith('cog://https://a.org/c/a/both.tif#'));
+    assert.equal(cogColormap(url('two'))!.band, 2);
+});
+
+test('a Zarr says that it is one', () => {
+    const zarr = { data: { href: 'https://a.org/x.zarr', type: 'application/vnd.zarr; version=3', roles: ['data'] } };
+    assert.equal(readPortolanCollection({ type: 'Collection', id: 'z', assets: zarr }, 'https://a.org/collection.json').notDrawable, 'Zarr is not supported');
 });
 
 test('table-only collections say why they are not drawn', async () => {

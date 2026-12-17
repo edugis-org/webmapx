@@ -13,7 +13,7 @@
  * collection without tiles, a GeoJSON source the GeoJSON loader then reads from
  * `geoparquet://…`).
  */
-import { readPortolanCollection, isStacCollection, mosaicSource, ownStyleLayers, rasterSource, type PortolanCollectionInfo } from '../utils/portolan-collection';
+import { readPortolanCollection, isStacCollection, isStacItem, itemAsCollection, mosaicSource, ownStyleLayers, rasterSource, type PortolanCollectionInfo } from '../utils/portolan-collection';
 
 export const PORTOLAN_PREFIX = 'portolan://';
 
@@ -29,8 +29,20 @@ export function portolanTarget(url: string): { collectionUrl: string; styleKey?:
 
 const cache = new Map<string, Promise<{ collection: Record<string, unknown>; info: PortolanCollectionInfo }>>();
 
+/** The collection an item says it is in; without it only the maker and the licence are missing. */
+async function collectionOfItem(item: Record<string, unknown>, url: string): Promise<Record<string, unknown> | undefined> {
+  const links = Array.isArray(item.links) ? item.links : [];
+  const href = links.find((l) => l?.rel === 'collection' && typeof l.href === 'string')?.href;
+  try {
+    const target = href && new URL(href, url);
+    return target && /^https?:$/.test(target.protocol) && target.href !== url ? (await loadPortolanCollection(target.href)).collection : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * Reads a collection once per page. A failed read is not remembered: a slow CDN
+ * Reads a collection, or an item of one as if it were a collection, once per page. A failed read is not remembered: a slow CDN
  * at one moment must not make the layer unavailable for the rest of the session.
  */
 export function loadPortolanCollection(collectionUrl: string): Promise<{ collection: Record<string, unknown>; info: PortolanCollectionInfo }> {
@@ -39,7 +51,8 @@ export function loadPortolanCollection(collectionUrl: string): Promise<{ collect
     promise = (async () => {
       const response = await fetch(collectionUrl);
       if (!response.ok) throw new Error(`HTTP ${response.status} reading ${collectionUrl}`);
-      const collection = await response.json();
+      const doc = await response.json();
+      const collection = isStacItem(doc) ? itemAsCollection(doc, await collectionOfItem(doc, collectionUrl)) : doc;
       if (!isStacCollection(collection)) throw new Error(`${collectionUrl} is not a STAC Collection`);
       return { collection, info: readPortolanCollection(collection, collectionUrl) };
     })();

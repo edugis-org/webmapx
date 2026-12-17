@@ -20,6 +20,8 @@ import { cogColormapUrl, cogMosaicUrl } from '../map/archive-urls';
 
 /** Most rows a GeoParquet may have to be drawn from source (loaded whole as GeoJSON). */
 export const MAX_SOURCE_ROWS = 50_000;
+/** Most items of a collection that are offered as layers of their own; more of them is tiles, not maps. */
+export const MAX_ITEM_LAYERS = 200;
 /** When the row count is not declared, the file size decides instead. */
 export const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
 
@@ -76,6 +78,8 @@ export interface PortolanCollectionInfo {
    */
   mosaic?: { list: string; asset: string; overview?: { href: string; crs: string } };
   renderPath: PortolanRenderPath;
+  /** Nothing to draw itself, but its items are maps: each is a layer, `portolan://<item.json>`. */
+  items?: { title: string; url: string }[];
   /** Why the collection cannot be drawn, when `renderPath` is `none`. */
   notDrawable?: string;
 }
@@ -91,6 +95,32 @@ const str = (value: unknown): string | undefined =>
 /** True for a STAC Collection document (what a Portolan dataset is). */
 export function isStacCollection(doc: unknown): doc is Json {
   return isRecord(doc) && doc.type === 'Collection' && isRecord(doc.assets);
+}
+
+/** True for a STAC Item document: one map of a collection that holds several. */
+export function isStacItem(doc: unknown): doc is Json {
+  return isRecord(doc) && doc.type === 'Feature' && isRecord(doc.assets);
+}
+
+/**
+ * An item as a collection of its own, so that everything that reads a collection reads it too.
+ * Who made it and under what licence is said by the collection it is in. Colours are not taken
+ * from there: which of the items they are about is not said.
+ */
+export function itemAsCollection(item: Json, parent?: Json): Json {
+  const properties = isRecord(item.properties) ? item.properties : {};
+  const inherited = Object.fromEntries(['license', 'providers', 'attribution'].flatMap((key) => (parent?.[key] !== undefined ? [[key, parent[key]]] : [])));
+  return {
+    ...inherited,
+    ...properties,
+    ...(isRecord(item.renders) ? { renders: item.renders } : {}),
+    type: 'Collection',
+    id: item.id,
+    title: str(properties.title) ?? item.id,
+    ...(Array.isArray(item.bbox) ? { extent: { spatial: { bbox: [item.bbox] } } } : {}),
+    assets: item.assets,
+    links: item.links,
+  };
 }
 
 /**
@@ -196,13 +226,47 @@ function hasGeometryColumn(collection: Json, columns: PortolanColumn[]): boolean
   return columns.some((c) => /^geometry\b/i.test(c.type ?? ''));
 }
 
+const isDataCog = (asset: Json): boolean =>
+  roles(asset).includes('data') && mediaType(asset) === COG_MEDIA_TYPE && fullMediaType(asset).includes('geotiff');
+
+/** Of several data files that are rasters: the one the first of the published colours is about. */
+function colouredData(collection: Json, entries: [string, Json][]): [string, Json] | undefined {
+  const cogs = entries.filter(([, a]) => isDataCog(a));
+  const first = entries.find(([, a]) => roles(a).includes('data'));
+  if (cogs.length < 2 || cogs[0] !== first || !isRecord(collection.renders)) return undefined;
+  const named = Object.values(collection.renders).flatMap((r) => (isRecord(r) && Array.isArray(r.assets) ? [r.assets[0]] : []))[0];
+  return cogs.find(([key]) => key === named);
+}
+
+/** The items a collection links to; none when there are so many that they must be tiles of something. */
+function itemLinks(collection: Json, url: string): { title: string; url: string }[] {
+  const links = Array.isArray(collection.links) ? collection.links.filter(isRecord).filter((l) => l.rel === 'item') : [];
+  if (links.length > MAX_ITEM_LAYERS) return [];
+  return links.flatMap((link) => {
+    const href = fetchableUrl(link.href, url);
+    if (!href) return [];
+    const name = decodeURIComponent(new URL(href).pathname.split('/').pop() ?? '').replace(/\.json$/, '');
+    return [{ title: str(link.title) ?? name, url: href }];
+  });
+}
+
 /**
  * How a raster is drawn. PolderGIS names a look (`pg:look`) unless it is colours by value. One
  * band of more than 8 bits without either is drawn as grey between its published minimum and
  * maximum, or else as an elevation model, the rule of PolderGIS's own viewer.
  */
-function rasterInfo(collection: Json, dataKey: string, data: Json): NonNullable<PortolanCollectionInfo['raster']> {
+function rasterInfo(collection: Json, dataKey: string, data: Json, entries: [string, Json][], url: string): NonNullable<PortolanCollectionInfo['raster']> {
   const renders = collectionRenders(collection, dataKey, data);
+  // A raster with more than one file may name colours for each.
+  for (const [key, asset] of entries) {
+    const href = key !== dataKey && isDataCog(asset) ? fetchableUrl(asset.href, url) : undefined;
+    if (!href) continue;
+    const code = str(asset['proj:code']) ?? str(collection['proj:code']);
+    for (const render of collectionRenders(collection, key, asset)) {
+      if (renders.some((r) => r.key === render.key)) continue;
+      renders.push({ ...render, isDefault: false, file: { href, ...(code ? { crs: code } : {}) } });
+    }
+  }
   const crs = str(data['proj:code']) ?? str(collection['proj:code']);
   const named = str(collection['pg:look']);
   const base = { ...(crs ? { crs } : {}), renders };
@@ -275,7 +339,7 @@ export function readPortolanCollection(collection: Json, url: string): PortolanC
   }
 
   let data: PortolanCollectionInfo['data'];
-  const dataAsset = withRole('data');
+  const dataAsset = colouredData(collection, entries) ?? withRole('data');
   const dataHref = dataAsset ? fetchableUrl(dataAsset[1].href, url) : undefined;
   if (dataAsset && dataHref) {
     const type = mediaType(dataAsset[1]);
@@ -300,8 +364,11 @@ export function readPortolanCollection(collection: Json, url: string): PortolanC
   } else if (mosaic) {
     renderPath = 'mosaic';
   } else {
-    notDrawable = data?.format === 'parquet' ? 'a table without geometry' : 'no drawable asset';
+    notDrawable = data?.format === 'parquet' ? 'a table without geometry'
+      : dataAsset && /zarr/.test(`${mediaType(dataAsset[1])} ${data?.href ?? ''}`) ? 'Zarr is not supported'
+      : 'no drawable asset';
   }
+  const items = renderPath === 'none' ? itemLinks(collection, url) : [];
 
   const thumbnailAsset = withRole('thumbnail');
   const thumbnail = thumbnailAsset ? fetchableUrl(thumbnailAsset[1].href, url) : undefined;
@@ -322,8 +389,9 @@ export function readPortolanCollection(collection: Json, url: string): PortolanC
     columns,
     ...(rowCount !== undefined ? { rowCount } : {}),
     ...(mosaic ? { mosaic } : {}),
-    ...(renderPath === 'raster' && dataAsset ? { raster: rasterInfo(collection, dataAsset[0], dataAsset[1]) } : {}),
+    ...(renderPath === 'raster' && dataAsset ? { raster: rasterInfo(collection, dataAsset[0], dataAsset[1], entries, url) } : {}),
     renderPath,
+    ...(items.length ? { items } : {}),
     ...(notDrawable ? { notDrawable } : {}),
   };
 }
@@ -339,11 +407,12 @@ export function rasterSource(info: PortolanCollectionInfo, key?: string): Json |
   if (info.renderPath !== 'raster' || !info.raster || !info.data) return null;
   const render = chosenRender(info, key);
   const shaded = !render && info.raster.look === 'hillshade';
+  const { href, crs } = render?.file ?? { href: info.data.href, crs: info.raster.crs };
   return {
     type: shaded ? 'raster-dem' : 'raster',
-    url: render ? cogColormapUrl(info.data.href, render.render) : `cog://${info.data.href}${shaded ? '#dem' : ''}`,
+    url: render ? cogColormapUrl(href, render.render) : `cog://${href}${shaded ? '#dem' : ''}`,
     ...(shaded ? { encoding: 'mapbox' } : {}),
-    ...(info.raster.crs ? { crs: info.raster.crs } : {}),
+    ...(crs ? { crs } : {}),
     ...(info.attribution ? { attribution: info.attribution } : {}),
   };
 }

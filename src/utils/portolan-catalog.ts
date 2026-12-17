@@ -273,6 +273,11 @@ export async function readPortolanTree(
   return withTitle(load === 'all' ? await walk(children, get, filter, options.maxCatalogs ?? MAX_CATALOGS) : children);
 }
 
+/** The items of a collection that are layers of their own, as rows of the tree. */
+export function itemEntries(items: { title: string; url: string }[], filter: PortolanFilter): PortolanLayerEntry[] {
+  return items.filter((item) => passesFilter(item.url, filter)).map((item) => ({ type: 'layer', ...item }));
+}
+
 /** Why a layer of this kind cannot be switched on; undefined when it can, or when only opening it will tell. */
 export function notDrawableKind(kind: string | undefined): string | undefined {
   if (kind === 'table') return 'table without a map';

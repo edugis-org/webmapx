@@ -715,7 +715,7 @@ The two lists use the names in the address, not the titles: the layer at `…/ka
 
 Nothing is read until the node is opened or the search box is used. Search then covers every layer that has been read (title and folder names, not descriptions): with an index, or `load: "all"`, that is the whole library. Otherwise a note under the results says that unopened folders were not searched.
 
-Layers are drawn in the publisher's style, as with `portolan://` above. Tables are listed but cannot be switched on. A layer that turns out not to be drawable here says why under its name. A permalink restores a layer of the library, but only one that the configuration offers.
+Layers are drawn in the publisher's style, as with `portolan://` above. Tables are listed but cannot be switched on. A collection that has no map of its own but whose STAC items are maps is a folder with a layer per item (up to 200 items; more are taken for tiles). Where the catalog does not say what a collection is, it is read when its folder is opened (folders of up to 40 collections). A layer that cannot be drawn here, such as a Zarr, says why under its name. A permalink restores a layer of the library, but only one that the configuration offers.
 
 A catalog may link to catalogs on other hosts. The [Portolan registry](https://registry.portolan-sdi.org) is such a catalog, so one node offers every registered library: `"url": "https://registry.portolan-sdi.org/v0.1/catalogs.json", "load": "on-expand"`. Layers on another host than the node's own `url` are not restored from a permalink: a link must not be able to put any layer of the web on your map.
 

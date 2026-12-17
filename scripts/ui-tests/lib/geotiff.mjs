@@ -1,22 +1,24 @@
 // A small GeoTIFF written by hand, so that the raster tests need no GDAL and no network.
+import { zstdCompressSync } from 'node:zlib';
 
 const SIZES = { 2: 1, 3: 2, 4: 4, 12: 8 }; // ASCII, SHORT, LONG, DOUBLE
 
 /**
  * One band of `size` × `size` pixels over `bbox` [west, south, east, north], with one overview of
  * half the size. `value(column, row, size)` gives a pixel of either. With `rgb` a pixel is three
- * bytes and the file an image.
+ * bytes and the file an image. With `zstd` the pixels are compressed.
  */
-export function geotiff({ epsg, bbox, size, type, value, nodata, metadata, rgb = false }) {
+export function geotiff({ epsg, bbox, size, type, value, nodata, metadata, rgb = false, zstd = false }) {
   const geographic = epsg === 4326;
   const samples = rgb ? 3 : 1;
   const images = [size, size / 2].map((n, index) => {
     const pixels = type === 'float32' ? new Float32Array(n * n) : new Uint8Array(n * n * samples);
     for (let row = 0; row < n; row++) for (let column = 0; column < n; column++) pixels.set([value(column, row, n)].flat(), (row * n + column) * samples);
+    const stored = zstd ? zstdCompressSync(Buffer.from(pixels.buffer)) : Buffer.from(pixels.buffer);
     const tags = [
       [254, 4, [index ? 1 : 0]], [256, 4, [n]], [257, 4, [n]],
-      [258, 3, Array(samples).fill(pixels.BYTES_PER_ELEMENT * 8)], [259, 3, [1]], [262, 3, [rgb ? 2 : 1]],
-      [273, 4, null], [277, 3, [samples]], [278, 4, [n]], [279, 4, [pixels.byteLength]],
+      [258, 3, Array(samples).fill(pixels.BYTES_PER_ELEMENT * 8)], [259, 3, [zstd ? 50000 : 1]], [262, 3, [rgb ? 2 : 1]],
+      [273, 4, null], [277, 3, [samples]], [278, 4, [n]], [279, 4, [stored.length]],
       [339, 3, Array(samples).fill(type === 'float32' ? 3 : 1)],
     ];
     if (!index) {
@@ -28,7 +30,7 @@ export function geotiff({ epsg, bbox, size, type, value, nodata, metadata, rgb =
       if (metadata) tags.push([42112, 2, metadata]);
     }
     if (nodata !== undefined) tags.push([42113, 2, String(nodata)]);
-    return { tags, pixels: Buffer.from(pixels.buffer) };
+    return { tags, pixels: stored };
   });
 
   const parts = [Buffer.from([0x49, 0x49, 42, 0, 8, 0, 0, 0])];

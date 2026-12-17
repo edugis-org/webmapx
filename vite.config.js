@@ -42,7 +42,8 @@ export default defineConfig({
   // lazy import: tool-draw lost its drawn point whenever an Analysis test shared
   // its shard. Listing it here optimizes it at startup instead.
   optimizeDeps: {
-    include: ['gdal3.js'],
+    // geotiff and fzstd for the same reason: the COG decode worker imports them.
+    include: ['gdal3.js', 'geotiff', 'fzstd'],
     ...(_mlMajor >= 6 ? { exclude: ['maplibre-gl'] } : {}),
   },
   server: {

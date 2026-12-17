@@ -98,3 +98,13 @@ test('map sheets: side by side they are one layer, on top of each other they are
     assert.throws(() => mosaicOf([2000, 2010, 2020].map((y) => sheet(String(y), 5, 52)), 'https://a.org/i.parquet', 'data'), /on top of each other/);
     assert.throws(() => mosaicOf(rows, 'https://a.org/i.parquet', 'rgb'), /no sheets/);
 });
+
+test('a COG compressed with ZSTD has the same pixels', async () => {
+    const options = { epsg: 4326, bbox: [-180, -90, 180, 90], size: 64, type: 'uint8', value: (column: number, row: number) => column + row };
+    const tiles: (Uint8ClampedArray | Uint8Array | null)[] = [];
+    for (const zstd of [false, true]) {
+        await withFile(geotiff({ ...options, zstd }), async (url) => { tiles.push(await reprojectTile(await openCog(url), render, 0, 0, 0)); });
+    }
+    assert.ok(tiles[0]?.some((v) => v > 0));
+    assert.deepEqual(tiles[1], tiles[0]);
+});

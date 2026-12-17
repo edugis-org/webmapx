@@ -26,6 +26,8 @@ const mercator = { epsg: 3857, bbox: [-HALF, -HALF, HALF, HALF] };
 const FILES = {
   'klassen/d.tif': geotiff({ ...mercator, size: 64, type: 'uint8', nodata: 0, value: quarters }),
   'graden/d.tif': geotiff({ epsg: 4326, bbox: [-80, -60, 80, 60], size: 64, type: 'uint8', nodata: 0, value: quarters }),
+  // Compressed the way GDAL compresses large measured rasters, which geotiff.js cannot read by itself.
+  'bundel/grond/d.tif': geotiff({ epsg: 4326, bbox: [-80, -60, 80, 60], size: 64, type: 'uint8', nodata: 0, value: quarters, zstd: true }),
   'waarden/d.tif': geotiff({ ...mercator, size: 64, type: 'float32', value: (column, _row, n) => (column < n / 2 ? 0 : 100) }),
   'hoogte-graden/d.tif': geotiff({ epsg: 4326, bbox: [-80, -60, 80, 60], size: 64, type: 'float32', value: (column) => column }),
   'hoogte/d.tif': geotiff({ ...mercator, size: 64, type: 'float32', value: (column, row) => ((column + row) % 8) * 200000 }),
@@ -45,12 +47,31 @@ const classes = {
   },
 };
 const child = (name, title) => ({ rel: 'child', href: `./${name}/collection.json`, title, 'pg:kind': 'raster' });
+const COG = 'image/tiff; application=geotiff; profile=cloud-optimized';
 const DOCS = {
   'catalog.json': {
     type: 'Catalog', id: 'lib', title: 'Library',
-    links: [child('klassen', 'Klassen'), child('graden', 'Graden'), child('waarden', 'Waarden'), child('hoogte', 'Hoogte'), child('hoogte-graden', 'Hoogte in graden'), child('weg', 'Weg')],
+    links: [child('klassen', 'Klassen'), child('graden', 'Graden'), child('waarden', 'Waarden'), child('hoogte', 'Hoogte'), child('hoogte-graden', 'Hoogte in graden'), child('weg', 'Weg'),
+      // Not said what they are: that is read when the folder is opened.
+      { rel: 'child', href: './bundel/collection.json', title: 'Bundel' }, { rel: 'child', href: './kubus/collection.json', title: 'Kubus' }],
   },
   'klassen/collection.json': raster('Klassen', 'EPSG:3857', classes),
+  // A collection without a map of its own: its items are the maps.
+  'bundel/collection.json': {
+    type: 'Collection', id: 'bundel', title: 'Bundel', license: 'CC0-1.0', providers: [{ name: 'Maker', roles: ['producer'] }], assets: {},
+    links: [{ rel: 'item', href: './grond/grond.json', title: 'Grond per item' }, { rel: 'item', href: './anders/anders.json', title: 'Ander item' }],
+  },
+  'bundel/grond/grond.json': {
+    type: 'Feature', id: 'grond', bbox: [-80, -60, 80, 60], properties: { title: 'Grond per item' }, links: [{ rel: 'collection', href: '../collection.json' }],
+    assets: {
+      ruw: { href: './weg.tif', type: COG, roles: ['data'], 'proj:code': 'EPSG:4326' },
+      klassen: { href: './d.tif', type: COG, roles: ['data'], 'proj:code': 'EPSG:4326' },
+    },
+    renders: { grond: { assets: ['klassen'], title: 'Grond', colormap: { 1: '#C00000', 2: '#0000C0' } } },
+  },
+  'kubus/collection.json': {
+    type: 'Collection', id: 'kubus', title: 'Kubus', links: [], assets: { data: { href: './k.zarr', type: 'application/vnd.zarr; version=3', roles: ['data'] } },
+  },
   // Its CRS is not declared: it has to come from the file.
   'graden/collection.json': raster('Graden', undefined, classes),
   'waarden/collection.json': raster('Waarden', 'EPSG:3857', { renders: { d: { assets: ['data'], colormap_name: 'rdylgn', rescale: [[0, 100]] } } }),
@@ -178,6 +199,21 @@ export async function run({ page, baseUrl }) {
   await until(shows(RED, BLUE, empty, empty), 'a raster in EPSG:4326 is not drawn');
   await asks('graden', [D, -D], /class Water value 2$/);
   await off('graden');
+
+  // Rows that were read when the folder opened: one says why it cannot be drawn, one became a folder.
+  await until(async () => /Zarr is not supported/.test(await note('kubus')) || note('kubus'), 'the tree does not say beforehand that Zarr cannot be drawn');
+  if (!(await row('kubus').evaluate((el) => el.disabled))) fail('a Zarr can be switched on');
+  if (await row('bundel').count()) fail('a collection of separate maps still has a switch of its own');
+  await tree.locator('sl-tree-item.group-item > span', { hasText: /^Bundel$/ }).click();
+  const item = `portolan://${LIB}bundel/grond/grond.json`;
+  const itemRow = tree.locator(`sl-switch[data-layer-id="${item}"]`);
+  await itemRow.waitFor({ state: 'visible', timeout: 10_000 });
+  await itemRow.click();
+  await until(shows(RED, BLUE, empty, empty), 'an item of a collection is not drawn in its own colours');
+  await asks('an item', [-D, -D], /value 1$/);
+  await until(async () => /1 2/.test(await legend()) || legend(), 'the legend does not list the classes of the item');
+  await itemRow.click();
+  await until(shows(empty, empty, empty, empty), 'the item stays on the map');
 
   await row('hoogte-graden').click();
   await until(async () => /EPSG:4326/.test(await note('hoogte-graden')) || note('hoogte-graden'), 'the tree does not say why the raster cannot be drawn');

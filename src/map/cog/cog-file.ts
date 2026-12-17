@@ -6,6 +6,7 @@
  * Imported dynamically: geotiff is not small.
  */
 import { fromUrl, Pool, type GeoTIFFImage } from 'geotiff';
+import './zstd';
 import { valueColorer, type RasterRender } from '../../utils/raster-colormap';
 
 export interface CogLevel {
@@ -32,6 +33,13 @@ export interface CogFile {
 const USER_DEFINED = 32767;
 const files = new Map<string, Promise<CogFile>>();
 let pool: Pool | null = null;
+
+/** The workers that decompress; none in Node (the unit tests), which idle workers would keep from exiting. */
+function workers(): { pool?: Pool } {
+    if (typeof Worker === 'undefined') return {};
+    pool ??= new Pool(Math.min(8, navigator.hardwareConcurrency || 2), () => new Worker(new URL('../../workers/cog-decode.worker.ts', import.meta.url), { type: 'module' }));
+    return { pool };
+}
 
 export function openCog(url: string): Promise<CogFile> {
     let file = files.get(url);
@@ -134,10 +142,8 @@ export async function readPixels(file: CogFile, level: CogLevel, window: PixelWi
     const [scale, offset] = render.stored ? [1, 0] : scaling(file, band);
     const colorOf = valueColorer(render);
     const alpha = alphaFor(file, band);
-    // Decoding in workers; not in Node (the unit tests), which idle workers would keep from exiting.
-    if (typeof Worker !== 'undefined') pool ??= new Pool();
     const [values, opacity] = await level.image.readRasters({
-        window, samples: alpha === undefined ? [band] : [band, alpha], ...(pool ? { pool } : {}),
+        window, samples: alpha === undefined ? [band] : [band, alpha], ...workers(),
     }) as unknown as ArrayLike<number>[];
     return (index, out, at) => {
         const stored = values[index];
@@ -152,8 +158,6 @@ export async function readPixels(file: CogFile, level: CogLevel, window: PixelWi
  * no data. More than 8 bits are scaled down over their whole range.
  */
 export async function readImage(file: CogFile, level: CogLevel, window: PixelWindow): Promise<Uint8ClampedArray<ArrayBuffer>> {
-    if (typeof Worker !== 'undefined') pool ??= new Pool();
-    const workers = pool ? { pool } : {};
     const full = file.levels[0].image;
     const isRgb = full.fileDirectory.PhotometricInterpretation === 2;
     const withAlpha = isRgb && file.alpha !== undefined;
@@ -162,8 +166,8 @@ export async function readImage(file: CogFile, level: CogLevel, window: PixelWin
     // For anything but RGB, readRGB converts and drops the rest, so what says "no data" is read beside it.
     const marker = isRgb ? undefined : file.nodata !== undefined && full.getSamplesPerPixel() === 1 ? 0 : file.alpha;
     const [pixels, marks] = await Promise.all([
-        level.image.readRGB({ window, enableAlpha: withAlpha, interleave: true, ...workers }) as unknown as Promise<ArrayLike<number>>,
-        marker === undefined ? null : level.image.readRasters({ window, samples: [marker], ...workers }) as unknown as Promise<ArrayLike<number>[]>,
+        level.image.readRGB({ window, enableAlpha: withAlpha, interleave: true, ...workers() }) as unknown as Promise<ArrayLike<number>>,
+        marker === undefined ? null : level.image.readRasters({ window, samples: [marker], ...workers() }) as unknown as Promise<ArrayLike<number>[]>,
     ]);
     const bits = full.getBitsPerSample();
     const scale = isRgb && bits > 8 && full.getSampleFormat() === 1 ? 255 / (2 ** bits - 1) : 1;
