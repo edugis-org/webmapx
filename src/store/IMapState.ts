@@ -8,6 +8,8 @@ export interface IMapState {
     mapLoaded: boolean;
     /** True when the map is busy loading tiles/data or rendering */
     mapBusy: boolean;
+    /** Layers being prepared (their collection, style or capabilities read) that the engine does not have yet. */
+    layersPending: number;
     bufferRadiusKm: number;
     zoomLevel: number | null;
     mapCenter: [number, number] | null;

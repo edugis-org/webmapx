@@ -16,6 +16,7 @@ export class MapStateStore {
     private state: IMapState = {
         mapLoaded: false,
         mapBusy: false,
+        layersPending: 0,
         bufferRadiusKm: 5,
         zoomLevel: null,
         mapCenter: null,

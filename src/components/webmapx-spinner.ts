@@ -6,7 +6,8 @@ import { WebmapxBaseTool } from './webmapx-base-tool';
 import { IMapState } from '../store/IMapState';
 
 /**
- * A spinner overlay that shows when the map is busy loading tiles or rendering.
+ * A spinner overlay that shows when the map is busy loading tiles or rendering, or
+ * when a layer that was switched on is still being read.
  *
  * Place this component inside a `<webmapx-map>` element. It will automatically
  * show when the map is loading and hide when idle.
@@ -89,7 +90,7 @@ export class WebmapxSpinner extends WebmapxBaseTool {
     }
 
     protected onStateChanged(state: IMapState): void {
-        this.busy = state.mapBusy && !state.mapTimePlay;
+        this.busy = state.layersPending > 0 || (state.mapBusy && !state.mapTimePlay);
     }
 
     render() {

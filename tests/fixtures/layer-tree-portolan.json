@@ -66,6 +66,11 @@
         }
       ]
     },
+    "spinner": {
+      "type": "spinner",
+      "enabled": true,
+      "position": "bottom-left"
+    },
     "legendToolbar": {
       "type": "toolbar",
       "enabled": true,

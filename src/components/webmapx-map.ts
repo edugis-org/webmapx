@@ -53,6 +53,7 @@ import { timeOf } from '../utils/map-clock';
 import { applyMapState } from '../utils/internal-sources';
 import { inlineLayerSources } from '../map/layer-source-resolver';
 import { showToast } from '../utils/toast';
+import { whileLayerPending } from '../store/pending-layers';
 import {
   bindStyleToCollection,
   fallbackStyle,
@@ -1500,7 +1501,18 @@ export class WebmapxMapElement extends HTMLElement {
     return undefined;
   }
 
-  private async tryAddLayerRequest(
+  /** Adds a layer, counted as pending for as long as that takes. */
+  private tryAddLayerRequest(
+    adapter: IMap,
+    layerRequest: LayerRequest,
+    options?: LayerInsertOptions,
+    visitedLayerIds = new Set<string>(),
+    preferredGroupKey?: string,
+  ): Promise<boolean> {
+    return whileLayerPending(adapter.store, () => this.addRequestedLayer(adapter, layerRequest, options, visitedLayerIds, preferredGroupKey));
+  }
+
+  private async addRequestedLayer(
     adapter: IMap,
     layerRequest: LayerRequest,
     options?: LayerInsertOptions,
@@ -1582,7 +1594,7 @@ export class WebmapxMapElement extends HTMLElement {
         return false;
       }
 
-      return this.tryAddLayerRequest(adapter, { layerId: fallbackLayerId }, options, visitedLayerIds, preferredGroupKey);
+      return this.addRequestedLayer(adapter, { layerId: fallbackLayerId }, options, visitedLayerIds, preferredGroupKey);
     }
 
     // If the request looks like a catalog reference (has layerId/ref/catalogLayerId) but

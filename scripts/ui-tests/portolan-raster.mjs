@@ -6,7 +6,8 @@
 // - measured values with a scale in the file and a released `renders` ramp: a colour bar;
 // - the same classes in EPSG:4326, reprojected;
 // - an elevation model (`pg:look`), shaded; one in EPSG:4326 is refused, and the tree says why
-//   under the layer's name, instead of a switch that springs back.
+//   under the layer's name, instead of a switch that springs back;
+// - a collection the server is slow to give: the spinner runs before the map has the layer.
 import { geotiff } from './lib/geotiff.mjs';
 
 export const engines = ['maplibre', 'openlayers'];
@@ -82,8 +83,11 @@ const DOCS = {
 export async function run({ page, baseUrl }) {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  await page.route(/^https:\/\/lib\.example\.test\//, (route) => {
+  /** Documents the server keeps back, by path, until their promise is fulfilled. */
+  const held = new Map();
+  await page.route(/^https:\/\/lib\.example\.test\//, async (route) => {
     const path = route.request().url().replace(LIB, '');
+    await held.get(path);
     const headers = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range', 'access-control-allow-headers': '*' };
     const file = FILES[path];
     if (file) {
@@ -180,10 +184,25 @@ export async function run({ page, baseUrl }) {
 
   const RED = [192, 0, 0];
   const BLUE = [0, 0, 192];
-  await row('klassen').click();
+  const spins = () => page.evaluate(() => !!document.querySelector('webmapx-spinner')?.shadowRoot?.querySelector('.spinner-container.visible'));
+  const still = async () => !(await spins());
+  /** Switches a layer on while its collection is kept back, and gives a way to let it through. */
+  const switchOnSlowly = async (name) => {
+    await until(still, 'the spinner does not stop on an idle map');
+    let release;
+    held.set(`${name}/collection.json`, new Promise((resolve) => { release = resolve; }));
+    await row(name).click();
+    await until(spins, `the spinner does not run while the collection of ${name} is read`);
+    if (await onMap(name)) fail(`${name} is on the map before its collection was read`);
+    held.delete(`${name}/collection.json`);
+    return release;
+  };
+
+  (await switchOnSlowly('klassen'))();
   await until(() => onMap('klassen'), 'the raster never reached the map');
   await until(shows(RED, BLUE, empty, empty), 'the classes are not in their published colours');
   await until(async () => /Bebouwd.*Water/.test(await legend()) || legend(), 'the legend does not name the classes');
+  await until(still, 'the spinner keeps running after the raster is drawn');
   await asks('klassen', [-D, -D], /class Bebouwd value 1$/);
   await asks('klassen', [D, D], /value 9$/);
   await asks('klassen', [-D, D], /Nothing here/);
@@ -221,8 +240,9 @@ export async function run({ page, baseUrl }) {
   if (await onMap('hoogte-graden')) fail('a raster that cannot be drawn is on the map');
 
   // A collection that is gone: the reason, which goes away when the layer is tried again.
-  await row('weg').click();
+  (await switchOnSlowly('weg'))();
   await until(async () => /HTTP 404/.test(await note('weg')) || note('weg'), 'the tree does not say that the layer could not be read');
+  await until(still, 'the spinner keeps running after a layer could not be read');
   DOCS['weg/collection.json'] = raster('Weg', 'EPSG:3857', classes);
   FILES['weg/d.tif'] = FILES['klassen/d.tif'];
   try {

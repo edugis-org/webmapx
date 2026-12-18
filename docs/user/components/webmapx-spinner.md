@@ -3,7 +3,7 @@
 Loading indicator that shows when the map is busy loading tiles or rendering.
 
 ## What It Does
-- Subscribes to the map state store and reflects `mapBusy`.
+- Subscribes to the map state store and reflects `mapBusy` and `layersPending`.
 - Shows a spinning indicator when the map is loading data or rendering.
 - Automatically hides with a fade transition when the map becomes idle.
 - Works with both MapLibre and OpenLayers adapters.
@@ -39,6 +39,9 @@ External placement (linked to a specific map):
 
 ## How Loading Detection Works
 
+### Before the map has the layer
+A layer may first have to read its Portolan collection, style or capabilities. `layersPending` counts the layers for which that takes longer than 0.1 s; the spinner runs while it is above zero, on every engine, and stops when the layer turns out not to be readable.
+
 ### MapLibre
 - `dataloading` event sets `mapBusy: true`
 - `idle` event sets `mapBusy: false`
@@ -63,5 +66,5 @@ webmapx-spinner sl-spinner {
 
 ## Tips
 - Place in `slot="top-right"` or `slot="middle-center"` for common positioning.
-- Multiple spinners stay synced as they all read from the same `mapBusy` state.
+- Multiple spinners stay synced as they all read from the same map state.
 - The spinner appears during initial load, tile fetching, and layer rendering.

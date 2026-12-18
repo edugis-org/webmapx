@@ -111,7 +111,7 @@ export function setupMapAccessibility(
     };
 
     const unsubscribe = adapter.store.subscribe((state) => {
-        if (state.mapBusy) landmark.setAttribute('aria-busy', 'true');
+        if (state.mapBusy || state.layersPending > 0) landmark.setAttribute('aria-busy', 'true');
         else landmark.removeAttribute('aria-busy');
     });
 
