@@ -1,0 +1,170 @@
+{
+  "version": 0,
+  "apiKeysFile": "../../apikeys.json",
+  "project": {
+    "id": "docs-filter",
+    "title": "Filter",
+    "description": "Documentation demo for the filter tool: one country layer with text and number attributes to set conditions on.",
+    "language": "en"
+  },
+  "map": {
+    "label": "Filter",
+    "type": "maplibre",
+    "center": [
+      15,
+      30
+    ],
+    "zoom": 2
+  },
+  "layerData": {
+    "sources": [
+      {
+        "id": "osm-source",
+        "type": "raster",
+        "service": "xyz",
+        "url": [
+          "https://tiles.edugis.nl/mapproxy/osm/tiles/osm_EPSG900913/{z}/{x}/{y}.png?origin=nw"
+        ],
+        "tileSize": 256,
+        "maxzoom": 19,
+        "attribution": "&copy; <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener\">OpenStreetMap contributors</a>"
+      },
+      {
+        "id": "countries-source",
+        "type": "vector",
+        "bounds": [
+          -180,
+          -89,
+          180,
+          83.6341006530001
+        ],
+        "tiles": [
+          "https://tiles.edugis.nl/data/public.ne_10m_admin_0_countries/mvt/{z}/{x}/{y}?geom_column=geom&columns=name,continent,subregion,pop_est,gdp_md_est,income_grp&include_nulls=0"
+        ],
+        "attribution": "Natural Earth"
+      }
+    ],
+    "layers": [
+      {
+        "id": "osm",
+        "type": "raster",
+        "title": "OpenStreetMap",
+        "source": "osm-source",
+        "metadata": {
+          "reference": true,
+          "swatch": "#f2efe9",
+          "abstract": "Plain OpenStreetMap raster tiles, so the countries that remain after filtering can be placed on the world."
+        }
+      },
+      {
+        "id": "countries",
+        "type": "fill",
+        "title": "Countries",
+        "source": "countries-source",
+        "source-layer": "public.ne_10m_admin_0_countries",
+        "paint": {
+          "fill-color": "#4f86a8",
+          "fill-opacity": 0.75,
+          "fill-outline-color": "#1d3f56"
+        },
+        "metadata": {
+          "title": "Countries",
+          "abstract": "Natural Earth country polygons with text attributes (continent, region, income group) and number attributes (population, GDP) to filter on — for example continent is Africa and population more than 50 000 000. This is a tiled layer: the tool offers the values found in the current view, so zoom out to the whole world to see them all.",
+          "attributes": {
+            "translations": [
+              {
+                "name": "name",
+                "translation": "country",
+                "unit": ""
+              },
+              {
+                "name": "continent",
+                "translation": "continent",
+                "unit": ""
+              },
+              {
+                "name": "subregion",
+                "translation": "region",
+                "unit": ""
+              },
+              {
+                "name": "income_grp",
+                "translation": "income group",
+                "unit": ""
+              },
+              {
+                "name": "pop_est",
+                "translation": "population",
+                "unit": " inh"
+              },
+              {
+                "name": "gdp_md_est",
+                "translation": "GDP",
+                "unit": " million USD"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "state": {
+    "activeLayers": [
+      {
+        "ref": "osm",
+        "visible": true
+      },
+      {
+        "ref": "countries",
+        "visible": true
+      }
+    ]
+  },
+  "tools": {
+    "filter": {
+      "type": "filter",
+      "enabled": true
+    },
+    "info": {
+      "type": "info",
+      "enabled": true
+    },
+    "layerOverview": {
+      "type": "layerOverview",
+      "enabled": true
+    },
+    "mainToolbar": {
+      "type": "toolbar",
+      "enabled": true,
+      "position": "top-left",
+      "orientation": "vertical",
+      "items": [
+        {
+          "type": "filter",
+          "id": "filter",
+          "enabled": true
+        },
+        {
+          "type": "info",
+          "id": "info",
+          "enabled": true
+        },
+        {
+          "type": "layerOverview",
+          "id": "layerOverview",
+          "enabled": true
+        }
+      ]
+    },
+    "navigation": {
+      "type": "navigation",
+      "enabled": true,
+      "position": "top-right"
+    },
+    "attribution": {
+      "type": "attribution",
+      "enabled": true,
+      "position": "edge-bottom-right"
+    }
+  }
+}

@@ -1,0 +1,1 @@
+import{r as e}from"./cog-file-BnpgKcnT.js";export{e as openCog};

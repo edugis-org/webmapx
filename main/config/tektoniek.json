@@ -1,0 +1,1084 @@
+{
+  "version": 0,
+  "project": {
+    "id": "tektoniek",
+    "title": "Platentektoniek",
+    "description": "Plate tectonics through deep time, on a satellite map"
+  },
+  "map": {
+    "label": "Platentektoniek",
+    "center": [
+      -35.280127664735005,
+      7.784686428729401
+    ],
+    "zoom": 1.7024982859314381,
+    "type": "maplibre",
+    "style": {
+      "version": 8,
+      "sources": {},
+      "layers": [],
+      "glyphs": "https://tiles.edugis.nl/glyphs/{fontstack}/{range}.pbf",
+      "sprite": "https://openmaptiles.github.io/osm-bright-gl-style/sprite"
+    }
+  },
+  "layerData": {
+    "sources": [
+      {
+        "id": "bingmaproad-source",
+        "type": "raster",
+        "service": "xyz",
+        "url": [
+          "https://ecn.t0.tiles.virtualearth.net/tiles/r{quadkey}.jpeg?g=11850&mkt=nl-BE&shading=hill",
+          "https://ecn.t1.tiles.virtualearth.net/tiles/r{quadkey}.jpeg?g=11850&mkt=nl-BE&shading=hill",
+          "https://ecn.t2.tiles.virtualearth.net/tiles/r{quadkey}.jpeg?g=11850&mkt=nl-BE&shading=hill",
+          "https://ecn.t3.tiles.virtualearth.net/tiles/r{quadkey}.jpeg?g=11850&mkt=nl-BE&shading=hill"
+        ],
+        "tileSize": 256,
+        "maxzoom": 19,
+        "attribution": "© 2022 Microsoft Corporation|© 2022 TomTom|© 2022 Zenrin"
+      },
+      {
+        "id": "satellite-source",
+        "type": "raster",
+        "service": "xyz",
+        "url": [
+          "https://api.mapbox.com/v4/mapbox.satellite/{z}/{x}/{y}.webp?access_token={key-mapbox}"
+        ],
+        "tileSize": 256,
+        "attribution": "mapbox"
+      },
+      {
+        "id": "esriworldimagery-source",
+        "type": "raster",
+        "service": "xyz",
+        "url": [
+          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+        ],
+        "tileSize": 256,
+        "maxzoom": 22,
+        "attribution": "ESRI World Imagery"
+      }
+    ],
+    "layers": [
+      {
+        "id": "mapzenhillshading",
+        "title": "Relief",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "raster-dem",
+            "tiles": [
+              "https://t1.edugis.nl/mapproxy/nextzenelevation/wmts/nextzenelevation/webmercator/{z}/{x}/{y}.png",
+              "https://t2.edugis.nl/mapproxy/nextzenelevation/wmts/nextzenelevation/webmercator/{z}/{x}/{y}.png",
+              "https://t3.edugis.nl/mapproxy/nextzenelevation/wmts/nextzenelevation/webmercator/{z}/{x}/{y}.png",
+              "https://t4.edugis.nl/mapproxy/nextzenelevation/wmts/nextzenelevation/webmercator/{z}/{x}/{y}.png"
+            ],
+            "tileSize": 256,
+            "encoding": "terrarium",
+            "attribution": "NextZen"
+          }
+        },
+        "layers": [
+          {
+            "id": "mapzenhillshading-layer",
+            "type": "hillshade",
+            "source": "source",
+            "paint": {
+              "hillshade-exaggeration": 0.2
+            }
+          }
+        ],
+        "metadata": {
+          "swatch": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%3E%3Crect%20width%3D%2216%22%20height%3D%2216%22%20fill%3D%22%23eaf0f5%22%2F%3E%3Cpath%20d%3D%22M0%2014%206%205.5%2010%2014Z%22%20fill%3D%22%23b6c2cd%22%2F%3E%3Cpath%20d%3D%22M6%205.5%208%209.5%204%209.5Z%22%20fill%3D%22%23fbfdff%22%2F%3E%3Cpath%20d%3D%22M7%2014%2011.5%207%2016%2014Z%22%20fill%3D%22%238b98a5%22%2F%3E%3Cpath%20d%3D%22M11.5%207%2013.2%209.7%209.8%209.7Z%22%20fill%3D%22%23fbfdff%22%2F%3E%3C%2Fsvg%3E",
+          "abstract": "Deze kaartlaag geeft met schaduw een 3D effect aan de kaartlagen.",
+          "opacity": 80,
+          "title": "Relief",
+          "reference": false,
+          "userlayer": true,
+          "label": "Relief"
+        }
+      },
+      {
+        "id": "abd0c37d-390d-4b9f-9752-84d42829dfe10",
+        "title": "Aardbevingen dit uur",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson",
+            "attribution": "USGS"
+          }
+        },
+        "layers": [
+          {
+            "id": "abd0c37d-390d-4b9f-9752-84d42829dfe10-layer",
+            "type": "circle",
+            "source": "source",
+            "paint": {
+              "circle-color": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "get",
+                  "mag"
+                ],
+                2,
+                "#faf207",
+                4,
+                "#faa907",
+                6,
+                "#fa6c07",
+                8,
+                "#fa0707"
+              ],
+              "circle-radius": [
+                "interpolate",
+                [
+                  "exponential",
+                  2
+                ],
+                [
+                  "get",
+                  "mag"
+                ],
+                2,
+                5,
+                4,
+                10,
+                6,
+                20,
+                8,
+                50
+              ],
+              "circle-stroke-width": 1,
+              "circle-stroke-color": "#818181"
+            }
+          }
+        ],
+        "metadata": {
+          "abstract": "Alle gemeten aardbevingen tot een uur geleden (USGS)",
+          "title": "Aardbevingen 1 uur geleden",
+          "userlayer": true,
+          "reference": false,
+          "label": "Aardbevingen dit uur"
+        }
+      },
+      {
+        "id": "abd0c37d-390d-4b9f-9752-84d42829dfe7",
+        "title": "Aardbevingen vandaag > 2.5",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson",
+            "attribution": "USGS"
+          }
+        },
+        "layers": [
+          {
+            "id": "abd0c37d-390d-4b9f-9752-84d42829dfe7-layer",
+            "type": "circle",
+            "source": "source",
+            "paint": {
+              "circle-color": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "get",
+                  "mag"
+                ],
+                2,
+                "#faf207",
+                4,
+                "#faa907",
+                6,
+                "#fa6c07",
+                8,
+                "#fa0707"
+              ],
+              "circle-radius": [
+                "interpolate",
+                [
+                  "exponential",
+                  2
+                ],
+                [
+                  "get",
+                  "mag"
+                ],
+                2,
+                5,
+                4,
+                10,
+                6,
+                20,
+                8,
+                50
+              ],
+              "circle-stroke-width": 1,
+              "circle-stroke-color": "#818181"
+            }
+          }
+        ],
+        "metadata": {
+          "abstract": "Aardbevingen tot 24 uur geleden, groter dan 2.5 op de schaal van Richter (USGS)",
+          "title": "Aardbevingen 24 uur > 2.5",
+          "userlayer": true,
+          "reference": false,
+          "label": "Aardbevingen vandaag > 2.5"
+        }
+      },
+      {
+        "id": "abd0c37d-390d-4b9f-9752-84d42829dfe8",
+        "title": "Aardbevingen deze week > 2.5",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson",
+            "attribution": "USGS"
+          }
+        },
+        "layers": [
+          {
+            "id": "abd0c37d-390d-4b9f-9752-84d42829dfe8-layer",
+            "type": "circle",
+            "source": "source",
+            "paint": {
+              "circle-color": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "get",
+                  "mag"
+                ],
+                2,
+                "#faf207",
+                4,
+                "#faa907",
+                6,
+                "#fa6c07",
+                8,
+                "#fa0707"
+              ],
+              "circle-radius": [
+                "interpolate",
+                [
+                  "exponential",
+                  2
+                ],
+                [
+                  "get",
+                  "mag"
+                ],
+                2,
+                5,
+                4,
+                10,
+                6,
+                20,
+                8,
+                50
+              ],
+              "circle-stroke-width": 1,
+              "circle-stroke-color": "#818181"
+            }
+          }
+        ],
+        "metadata": {
+          "abstract": "Aardbevingen tot 7 dagen geleden, groter dan 2.5 op de schaal van Richter (USGS)",
+          "title": "Aardbevingen 7 dagen > 2.5",
+          "userlayer": true,
+          "reference": false,
+          "label": "Aardbevingen deze week > 2.5"
+        }
+      },
+      {
+        "id": "abd0c37d-390d-4b9f-9752-84d42829dfe9",
+        "title": "Aardbevingen deze maand > 2.5",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_month.geojson",
+            "attribution": "USGS"
+          }
+        },
+        "layers": [
+          {
+            "id": "abd0c37d-390d-4b9f-9752-84d42829dfe9-layer",
+            "type": "circle",
+            "source": "source",
+            "paint": {
+              "circle-color": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "get",
+                  "mag"
+                ],
+                2,
+                "#faf207",
+                4,
+                "#faa907",
+                6,
+                "#fa6c07",
+                8,
+                "#fa0707"
+              ],
+              "circle-radius": [
+                "interpolate",
+                [
+                  "exponential",
+                  2
+                ],
+                [
+                  "get",
+                  "mag"
+                ],
+                2,
+                5,
+                4,
+                10,
+                6,
+                20,
+                8,
+                50
+              ],
+              "circle-stroke-width": 1,
+              "circle-stroke-color": "#818181"
+            }
+          }
+        ],
+        "metadata": {
+          "abstract": "Aardbevingen tot 30 dagen geleden, groter dan 2.5 op de schaal van Richter (USGS)",
+          "title": "Aardbevingen 30 dagen > 2.5",
+          "userlayer": true,
+          "reference": false,
+          "label": "Aardbevingen deze maand > 2.5"
+        }
+      },
+      {
+        "id": "abd0c37d-390d-4b9f-222-84d42829dfe9",
+        "title": "100 aardbevingen Nederland",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "https://kaart.edugis.nl/data/nederland/knmi/knmilaatste100bevingen_europa.geojson",
+            "attribution": "KNMI"
+          }
+        },
+        "layers": [
+          {
+            "id": "abd0c37d-390d-4b9f-222-84d42829dfe9-layer",
+            "type": "circle",
+            "source": "source",
+            "paint": {
+              "circle-color": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "get",
+                  "mag"
+                ],
+                2,
+                "#faf207",
+                4,
+                "#faa907",
+                6,
+                "#fa6c07",
+                8,
+                "#fa0707"
+              ],
+              "circle-radius": [
+                "interpolate",
+                [
+                  "exponential",
+                  2
+                ],
+                [
+                  "get",
+                  "mag"
+                ],
+                2,
+                5,
+                4,
+                10,
+                6,
+                20,
+                8,
+                50
+              ],
+              "circle-stroke-width": 1,
+              "circle-stroke-color": "#818181"
+            }
+          }
+        ],
+        "metadata": {
+          "abstract": "De 100 meest recente aardbevingen in en rond Nederland gemeten door het KNMI ",
+          "title": "Aardbevingen",
+          "attributes": {
+            "emphasize": "mag",
+            "translations": [
+              {
+                "name": "mag",
+                "translation": "magnitude",
+                "unit": " R",
+                "decimals": 1
+              },
+              {
+                "name": "time",
+                "translation": "datum"
+              }
+            ]
+          },
+          "label": "100 aardbevingen Nederland"
+        }
+      },
+      {
+        "id": "8fe6de0f-dfae-4f64-9cdd-b4c28a7a5611",
+        "title": "Plaatgrenzen",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "data/geology/plaatgrenzen.json",
+            "attribution": "unknown"
+          }
+        },
+        "layers": [
+          {
+            "id": "8fe6de0f-dfae-4f64-9cdd-b4c28a7a5611-layer",
+            "type": "line",
+            "source": "source",
+            "paint": {
+              "line-color": "#000",
+              "line-width": 2
+            }
+          }
+        ],
+        "metadata": {
+          "title": "Plaatgrenzen",
+          "userlayer": true,
+          "reference": false,
+          "label": "Plaatgrenzen"
+        }
+      },
+      {
+        "id": "46dfb472-2cd8-42b1-97a6-5a6f7bd63427",
+        "title": "Platen",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "data/geology/platen.json",
+            "attribution": "unknown"
+          }
+        },
+        "layers": [
+          {
+            "id": "46dfb472-2cd8-42b1-97a6-5a6f7bd63427-layer",
+            "type": "fill",
+            "source": "source",
+            "paint": {
+              "fill-color": [
+                "match",
+                [
+                  "get",
+                  "Naam"
+                ],
+                "Afrikaanse plaat",
+                "rgba(204.519,90.124,210.214,1)",
+                "Altiplano plaat",
+                "#F0810F",
+                "Amur plaat",
+                "rgba(255,106.264,7,1)",
+                "Anatolische plaat",
+                "#F44336",
+                "Antarctische plaat",
+                "rgba(78.692,144.388,197.706,1)",
+                "Arabische plaat",
+                "#8BC34A",
+                "Australische plaat",
+                "#FFC107",
+                "Balmoral Rif plaat",
+                "#FF5722",
+                "Bandazee plaat",
+                "#795548",
+                "Birds Head plaat",
+                "#009688",
+                "Burma plaat",
+                "#03A9F4",
+                "Caribische plaat",
+                "#CDDC39",
+                "Caroline plaat",
+                "#4CAF50",
+                "Cocos plaat",
+                "#FF9800",
+                "Conway Rif plaat",
+                "#FFEB3B",
+                "Easter plaat",
+                "#9E9E9E",
+                "Egeische Zee plaat",
+                "#8E44AD",
+                "Euraziatische plaat",
+                "rgba(18,185.602,243,1)",
+                "Filipijnenzee plaat",
+                "rgba(174,119.076,39,1)",
+                "Futuna plaat",
+                "#1ABC9C",
+                "Galapagos plaat",
+                "#2196F3",
+                "Indiaase plaat",
+                "rgba(238.054,49.483,30.018,1)",
+                "Juan de Fuca plaat",
+                "rgba(255,106.264,7,1)",
+                "Juan Fernandez plaat",
+                "#FFC300",
+                "Kermadec plaat",
+                "#E67E22",
+                "Manus plaat",
+                "#9B59B6",
+                "Maoke plaat",
+                "#8BC7B8",
+                "Mariana plaat",
+                "#F1C40F",
+                "Molukkenzee plaat",
+                "#D35400",
+                "Nazca plaat",
+                "#2ECC71",
+                "Nieuwe Hebriden plaat",
+                "#2C3E50",
+                "Niuafo'ou plaat",
+                "#8E8E8E",
+                "Noord Amerikaanse plaat",
+                "rgba(109.297,170.269,79.72,1)",
+                "Noord-Andes plaat",
+                "#F7DC6F",
+                "Noordelijke Bismarck plaat",
+                "#00B894",
+                "Okhotsk plaat",
+                "#9CCC65",
+                "Okinawa plaat",
+                "rgba(123.233,56.76,255,1)",
+                "Pacifische plaat",
+                "rgba(172.794,170.552,254.571,1)",
+                "Panama plaat",
+                "#FF1744",
+                "Rivera plaat",
+                "#4CAF4F",
+                "Sandwich plaat",
+                "#6D4C41",
+                "Scotia plaat",
+                "#FF6D00",
+                "Shetland plaat",
+                "#00E5FF",
+                "Solomonzee plaat",
+                "#FFA000",
+                "Somalische plaat",
+                "#C0392B",
+                "Sunda plaat",
+                "#03DAC6",
+                "Timor plaat",
+                "#9FB6CD",
+                "Tonga plaat",
+                "#B3E5FC",
+                "Woodlark plaat",
+                "#FFD600",
+                "Yangtze plaat",
+                "#4DB6AC",
+                "Zuid Amerikaanse",
+                "rgba(106.135,62.615,231.195,1)",
+                "Zuidelijke Bismarck plaat",
+                "#95A5A6",
+                "#E91E63"
+              ],
+              "fill-opacity": 0.6,
+              "fill-outline-color": "#000000"
+            }
+          }
+        ],
+        "metadata": {
+          "title": "Platen",
+          "userlayer": true,
+          "reference": false,
+          "label": "Platen"
+        }
+      },
+      {
+        "id": "8fe6de0f-dfae-4f64-9cdd-b4c28a7a5612",
+        "title": "Breuken",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "data/geology/Faults.json",
+            "attribution": "unknown"
+          }
+        },
+        "layers": [
+          {
+            "id": "8fe6de0f-dfae-4f64-9cdd-b4c28a7a5612-layer",
+            "type": "line",
+            "source": "source",
+            "paint": {
+              "line-color": "#fa0707",
+              "line-width": 1.5
+            }
+          }
+        ],
+        "metadata": {
+          "title": "Breuken",
+          "userlayer": true,
+          "reference": false,
+          "label": "Breuken"
+        }
+      },
+      {
+        "id": "2335aff7-f86c-47bf-95e6-b2a82ed4d61e",
+        "title": "Oceaanbodem ouderdom",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "data/geology/OceanAgeDrop.json",
+            "attribution": "unknown"
+          }
+        },
+        "layers": [
+          {
+            "id": "2335aff7-f86c-47bf-95e6-b2a82ed4d61e-layer",
+            "type": "fill",
+            "source": "source",
+            "paint": {
+              "fill-color": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "get",
+                  "Ouderdom in miljoen jaar"
+                ],
+                0,
+                "rgb(158,1,66)",
+                10,
+                "rgb(213,62,79)",
+                20,
+                "rgb(244,109,67)",
+                30,
+                "rgb(253,174,97)",
+                40,
+                "rgb(254,224,139)",
+                50,
+                "rgb(255,255,191)",
+                70,
+                "rgb(230,245,152)",
+                120,
+                "rgb(171,221,164)",
+                140,
+                "rgb(102,194,165)",
+                150,
+                "rgb(50,136,189)",
+                250,
+                "rgb(5,48,97)"
+              ],
+              "fill-opacity": 0.8,
+              "fill-outline-color": "#444"
+            }
+          }
+        ],
+        "metadata": {
+          "title": "Oceaanbodem ouderdom",
+          "abstract": "Aardkorst jonger dan 600 miljoen jaar oud. Data afkomstig van EarthByte",
+          "userlayer": true,
+          "cansave": true,
+          "label": "Oceaanbodem ouderdom"
+        }
+      },
+      {
+        "id": "b61869cf-2c33-4fc6-abba-01623d1fb939",
+        "title": "Vulkanen",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "data/geology/vulkanen.geojson",
+            "attribution": "unknown"
+          }
+        },
+        "layers": [
+          {
+            "id": "b61869cf-2c33-4fc6-abba-01623d1fb939-layer",
+            "type": "circle",
+            "source": "source",
+            "paint": {
+              "circle-color": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "get",
+                  "PEI - Population Exposure Index (schaal 1-7)"
+                ],
+                1,
+                "#7afaa5",
+                3,
+                "#f4fa7a",
+                5,
+                "#fab67a",
+                7,
+                "#fa7a7a"
+              ],
+              "circle-radius": 7,
+              "circle-stroke-width": 1,
+              "circle-stroke-color": "rgba(0,0,0,1)"
+            }
+          }
+        ],
+        "metadata": {
+          "abstract": "De PEI geeft aan of een uitbarsting veel schade en slachtoffers zou veroorzaken. Let wel op: de kaartlaag toont ook slapende vulkanen. Global Volcano Model (GVM) and The International Association of Volcanology and Chemistry of the Earth's Interior (IAVCEI)",
+          "title": "Vulkanen",
+          "userlayer": true,
+          "activeEdits": [
+            0
+          ],
+          "label": "Vulkanen"
+        }
+      },
+      {
+        "id": "b0e4238c-8743-4750-8dd8-ebec109fb2be",
+        "title": "Hotspots",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "https://kaart.edugis.nl/data/tektoniek/hotspotsdata.geojson?dl=0",
+            "attribution": "unknown"
+          }
+        },
+        "layers": [
+          {
+            "id": "b0e4238c-8743-4750-8dd8-ebec109fb2be-layer",
+            "type": "circle",
+            "source": "source",
+            "paint": {
+              "circle-color": "rgba(255,255,0,1)",
+              "circle-radius": 10,
+              "circle-stroke-width": 2.9,
+              "circle-stroke-color": "rgba(255,0,0,1)"
+            }
+          }
+        ],
+        "metadata": {
+          "title": "Hotspots",
+          "userlayer": true,
+          "label": "Hotspots"
+        }
+      },
+      {
+        "id": "d3d300b3-2d90-44aa-9844-9c87cadd8916",
+        "title": "Troggen-Bekkens",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "data/geology/Troggen-Bekkensdata.json",
+            "attribution": "unknown"
+          }
+        },
+        "layers": [
+          {
+            "id": "d3d300b3-2d90-44aa-9844-9c87cadd8916-layer",
+            "type": "fill",
+            "source": "source",
+            "paint": {
+              "fill-color": "rgba(36.137,63.29,144.749,1)",
+              "fill-opacity": 1,
+              "fill-outline-color": "rgba(128,128,128,0)"
+            }
+          }
+        ],
+        "metadata": {
+          "abstract": "Deze kaartlaag toont oceaanbodem van meer dan 6000 meter diep.",
+          "title": "Troggen-Bekkens",
+          "userlayer": true,
+          "activeEdits": [
+            0
+          ],
+          "transparency": 0,
+          "reference": false,
+          "label": "Troggen-Bekkens"
+        }
+      },
+      {
+        "id": "water-en-waterwegen",
+        "title": "Water en waterwegen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/osmbrightwater.json",
+        "metadata": {
+          "swatch": "#a0c8f0"
+        }
+      },
+      {
+        "id": "waternamen",
+        "title": "Waternamen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/osmbrightwatername.json",
+        "metadata": {
+          "swatch": "#74aee9"
+        }
+      },
+      {
+        "id": "administratieve-grenzen",
+        "title": "Administratieve grenzen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/osmbrightadminborders.json",
+        "metadata": {
+          "swatch": "#9e9cab"
+        }
+      },
+      {
+        "id": "snelwegen",
+        "title": "Snelwegen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/osmbrightroads.json",
+        "metadata": {
+          "swatch": "#ffdaa6"
+        }
+      },
+      {
+        "id": "snelwegnamen",
+        "title": "Snelwegnamen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/brightmotorwayname.json",
+        "metadata": {
+          "swatch": "rgba(0, 0, 0, 1)"
+        }
+      },
+      {
+        "id": "wegen",
+        "title": "Wegen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/osmbrightallroads.json",
+        "metadata": {
+          "swatch": "hsla(0, 0%, 89%, 0.56)"
+        }
+      },
+      {
+        "id": "wegnamen",
+        "title": "Wegnamen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/osmbrightallroadnames.json",
+        "metadata": {
+          "swatch": "hsl(30, 23%, 62%)"
+        }
+      },
+      {
+        "id": "spoorwegen",
+        "title": "Spoorwegen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/osmbrightrail.json",
+        "metadata": {
+          "swatch": "#bbb"
+        }
+      },
+      {
+        "id": "plaatsen",
+        "title": "Plaatsen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/osmbrightpoi.json",
+        "metadata": {
+          "swatch": "black"
+        }
+      },
+      {
+        "id": "plaatsnamen",
+        "title": "Plaatsnamen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/osmbrightpoiname.json",
+        "metadata": {
+          "swatch": "#666"
+        }
+      },
+      {
+        "id": "gebouwen",
+        "title": "Gebouwen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/osmbrightbuildings.json",
+        "metadata": {
+          "swatch": "#D2B69A"
+        }
+      },
+      {
+        "id": "bingmaproad",
+        "title": "Topografisch",
+        "type": "raster",
+        "source": "bingmaproad-source",
+        "metadata": {
+          "swatch": "#dbdbd4",
+          "reference": true,
+          "bing": true,
+          "title": "Topografisch",
+          "userlayer": true,
+          "label": "Topografisch"
+        }
+      },
+      {
+        "id": "satellite",
+        "title": "Mapbox | Satelliet",
+        "type": "raster",
+        "source": "satellite-source",
+        "metadata": {
+          "title": "Mapbox | Satelliet",
+          "reference": true,
+          "userlayer": true,
+          "label": "Mapbox | Satelliet"
+        }
+      },
+      {
+        "id": "esriworldimagery",
+        "title": "ESRI | Satelliet",
+        "type": "raster",
+        "source": "esriworldimagery-source",
+        "metadata": {
+          "swatch": "#596138",
+          "reference": true,
+          "title": "ESRI | Satelliet",
+          "userlayer": true,
+          "label": "ESRI | Satelliet"
+        }
+      }
+    ]
+  },
+  "state": {
+    "activeBackground": "esriworldimagery",
+    "activeLayers": [
+      {
+        "ref": "esriworldimagery",
+        "visible": true
+      }
+    ],
+    "activeExclusiveLayers": {
+      "basemap": "esriworldimagery"
+    }
+  },
+  "ui": {
+    "style": "island",
+    "theme": "light",
+    "palette": "violet",
+    "font": "poppins"
+  },
+  "tools": {
+    "mainToolbar": {
+      "type": "toolbar",
+      "enabled": true,
+      "position": "top-left",
+      "orientation": "vertical",
+      "panel": {
+        "enabled": true,
+        "position": "after"
+      },
+      "items": [
+        {
+          "type": "deeptime",
+          "id": "deeptime",
+          "enabled": true,
+          "title": "Platentektoniek"
+        },
+        {
+          "id": "info",
+          "type": "info",
+          "enabled": true,
+          "title": "Feature info"
+        },
+        {
+          "id": "projection",
+          "type": "projection",
+          "enabled": true,
+          "title": "Projection"
+        },
+        {
+          "id": "draw",
+          "type": "draw",
+          "enabled": true,
+          "title": "Draw"
+        }
+      ]
+    },
+    "attribution": {
+      "type": "attributionControl",
+      "enabled": true,
+      "position": "edge-bottom-right"
+    },
+    "coordinates": {
+      "type": "coordinates",
+      "enabled": true,
+      "position": "bottom-center"
+    },
+    "navigation": {
+      "type": "navigation",
+      "enabled": true,
+      "position": "bottom-right",
+      "direction": "vertical",
+      "orientation": "vertical"
+    },
+    "scale": {
+      "type": "scaleControl",
+      "enabled": true,
+      "position": "bottom-right",
+      "maxWidth": 140,
+      "margin": "0 0 5px 0"
+    },
+    "zoomLevel": {
+      "type": "zoomLevel",
+      "enabled": true,
+      "position": "bottom-left"
+    },
+    "spinner": {
+      "type": "spinner",
+      "enabled": true,
+      "position": "middle-center"
+    },
+    "legendToolbar": {
+      "type": "toolbar",
+      "enabled": true,
+      "position": "top-right",
+      "orientation": "vertical",
+      "tooltipPlacement": "left",
+      "panel": {
+        "enabled": true,
+        "position": "after",
+        "opened": false
+      },
+      "items": [
+        {
+          "id": "legend",
+          "type": "layerOverview",
+          "enabled": true,
+          "title": "Legend"
+        },
+        {
+          "type": "layerLegend3d",
+          "id": "layerLegend3d",
+          "enabled": true
+        }
+      ]
+    }
+  },
+  "_devTools": {
+    "configedit": false
+  }
+}

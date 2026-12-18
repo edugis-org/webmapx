@@ -1,0 +1,1 @@
+import{Ri as e,Vi as t}from"./webmapx-shared-TMiYnH5y.js";export{e as STANDALONE_TAGS,t as TOOL_ELEMENT_TAGS};

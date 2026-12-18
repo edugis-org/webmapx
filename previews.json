@@ -1,0 +1,75 @@
+[
+  {
+    "slug": "feat-palette-icons",
+    "branch": "feat/palette-icons",
+    "sha": "69b2e638465716924f710d7b2b45fb2103e317e4",
+    "deployed": "2026-12-16T11:11:22.169Z",
+    "bytes": 102117364,
+    "shared": {
+      "032835c6b30e3cd408e2.wasm": 686960,
+      "e473e1e9f20af114bbb4.bin": 11595145,
+      "350eec4ce9ae4bc10bca.wasm": 28219835
+    }
+  },
+  {
+    "slug": "feat-portolan-tree",
+    "branch": "feat/portolan-tree",
+    "sha": "1d3db0012ac0e3ea3d7509a9e602ab7d823e2b83",
+    "deployed": "2026-12-18T09:01:33.119Z",
+    "bytes": 102612349,
+    "shared": {
+      "032835c6b30e3cd408e2.wasm": 686960,
+      "e473e1e9f20af114bbb4.bin": 11595145,
+      "350eec4ce9ae4bc10bca.wasm": 28219835
+    }
+  },
+  {
+    "slug": "feat-setup-from-file",
+    "branch": "feat/setup-from-file",
+    "sha": "9990cc45b41f3cadded1216292165ff08683858c",
+    "deployed": "2026-11-18T16:02:09.567Z",
+    "bytes": 75379383,
+    "shared": {
+      "032835c6b30e3cd408e2.wasm": 686960,
+      "e473e1e9f20af114bbb4.bin": 11595145,
+      "350eec4ce9ae4bc10bca.wasm": 28219835
+    }
+  },
+  {
+    "slug": "feat-setup-open-menu",
+    "branch": "feat/setup-open-menu",
+    "sha": "618959a79e07c7a55237e6783bf983e24f6e180e",
+    "deployed": "2026-11-22T17:09:43.865Z",
+    "bytes": 83174314,
+    "shared": {
+      "032835c6b30e3cd408e2.wasm": 686960,
+      "e473e1e9f20af114bbb4.bin": 11595145,
+      "350eec4ce9ae4bc10bca.wasm": 28219835
+    }
+  },
+  {
+    "slug": "main",
+    "branch": "main",
+    "sha": "757960b2f9a0753b5ebe75b7ca8a6f8d80ff5dec",
+    "deployed": "2026-12-18T15:16:08.631Z",
+    "bytes": 102614305,
+    "shared": {
+      "032835c6b30e3cd408e2.wasm": 686960,
+      "e473e1e9f20af114bbb4.bin": 11595145,
+      "350eec4ce9ae4bc10bca.wasm": 28219835
+    }
+  },
+  {
+    "slug": "worktree-sam-tool",
+    "branch": "worktree-sam-tool",
+    "sha": "cfd8ad6f1582c9aa5a0fa80c4c05ddb071c96dbf",
+    "deployed": "2026-10-09T14:09:26.458Z",
+    "bytes": 70498352,
+    "shared": {
+      "032835c6b30e3cd408e2.wasm": 686960,
+      "e473e1e9f20af114bbb4.bin": 11595145,
+      "350eec4ce9ae4bc10bca.wasm": 28219835,
+      "39f9f0894d478800487e.wasm": 26781914
+    }
+  }
+]
