@@ -5,6 +5,10 @@ import type Projection from 'ol/proj/Projection';
 import type { TileCoord } from 'ol/tilecoord';
 import GeoJSON from 'ol/format/GeoJSON';
 import VectorSource from 'ol/source/Vector';
+import VectorTileSource from 'ol/source/VectorTile';
+import Feature from 'ol/Feature';
+import Point from 'ol/geom/Point';
+import View from 'ol/View';
 import { MapLayerService } from '../src/map/openlayers-services/MapLayerService';
 import { MapStateStore } from '../src/store/map-state-store';
 import type { AnyLayerConfig, CompositeStyleLayerConfig, SourceConfig } from '../src/config/types';
@@ -394,4 +398,25 @@ test('updateLayerStyle sends each paint key to the native layer of its own type'
   await Promise.resolve();
 
   assert.deepEqual(built.map(b => b.nativeId), ['roads-source-line']);
+});
+
+test('queryLayerFeatures gives what a vector-tile layer draws, not everything in its tiles', async () => {
+  const features = [['roads', 'a'], ['roads', 'b'], ['water', 'a']].map(([layer, kind], i) =>
+    new Feature({ geometry: new Point([i * 1000, 0]), layer, kind, name: `${layer}-${kind}` }));
+  const read = async (cache: string, entry: unknown) => {
+    const map = { ...createTestMap(), getView: () => new View({ center: [0, 0], zoom: 5 }), getSize: () => [800, 600] };
+    const service = new MapLayerService(map as never, new MapStateStore());
+    const internals = accessServiceInternals<Record<string, Map<string, unknown>>>(service);
+    internals.logicalToNative.set('tiles', ['native']);
+    internals.nativeLayerInstances.set('native', { getSource: () => new VectorTileSource({}), getFeaturesInExtent: () => features });
+    internals[cache].set('native', entry);
+    return (await service.queryLayerFeatures('tiles')).features.map((f) => f.properties?.name).sort();
+  };
+  const roadsA = { id: 'r', type: 'circle', 'source-layer': 'roads', filter: ['==', ['get', 'kind'], 'a'] };
+  const water = { id: 'w', type: 'circle', 'source-layer': 'water' };
+
+  assert.deepEqual(await read('compositeSubLayerCache', { spec: roadsA }), ['roads-a']);
+  assert.deepEqual(await read('compositeSubLayerCache', { spec: { ...roadsA, filter: undefined } }), ['roads-a', 'roads-b']);
+  // A whole publisher's style in one native layer: what any of its layers draws.
+  assert.deepEqual(await read('styleBackedLayerCache', { layerConfig: { layers: [roadsA, water] } }), ['roads-a', 'water-a']);
 });

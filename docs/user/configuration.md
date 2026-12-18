@@ -405,7 +405,7 @@ The layer follows the publisher: a restyle or a data fix shows up without touchi
 
 ```json
 "sources": [
-  { "id": "bag-panden", "type": "vector", "url": "portolan://https://edugis.b-cdn.net/bag-light-pand-69d34205/collection.json" }
+  { "id": "bag-panden", "type": "vector", "url": "portolan://https://example.org/bag-panden/collection.json" }
 ],
 "layers": [
   {

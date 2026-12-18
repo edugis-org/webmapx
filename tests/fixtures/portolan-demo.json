@@ -29,9 +29,9 @@
         "attribution": "&copy; OpenStreetMap contributors"
       },
       {
-        "id": "bag-panden",
+        "id": "provinces-source",
         "type": "vector",
-        "url": "portolan://https://edugis.b-cdn.net/bag-light-pand-69d34205/collection.json"
+        "url": "portolan://https://data.source.coop/portolan-mirrors/portolan-spec-examples/portolan-reference/main/boundaries/netherlands-provinces/collection.json"
       }
     ],
     "layers": [
@@ -59,57 +59,11 @@
         "url": "portolan://https://data.source.coop/portolan-mirrors/portolan-spec-examples/portolan-reference/main/reference/natural-earth-countries/collection.json"
       },
       {
-        "id": "edugis-woonplaats",
-        "type": "style",
-        "url": "portolan://https://edugis.b-cdn.net/bag-light-woonplaats-6bc4f3ea/collection.json"
-      },
-      {
-        "id": "edugis-wateringen-1832",
-        "type": "style",
-        "url": "portolan://https://edugis.b-cdn.net/1832-wegen-en-wateringen-1832-wateringen-c9eeaa5b/collection.json"
-      },
-      {
-        "id": "edugis-landen",
-        "type": "style",
-        "url": "portolan://https://edugis.b-cdn.net/geoboundariescgaz-adm0-bbe04625/collection.json"
-      },
-      {
-        "id": "edugis-pand",
-        "type": "style",
-        "url": "portolan://https://edugis.b-cdn.net/bag-light-pand-69d34205/collection.json"
-      },
-      {
-        "id": "panden-bouwjaar",
+        "id": "province-utrecht",
         "type": "fill",
-        "title": "Panden naar bouwjaar (eigen stijl)",
-        "source": "bag-panden",
-        "source-layer": "pand",
-        "paint": {
-          "fill-color": [
-            "step",
-            [
-              "get",
-              "bouwjaar"
-            ],
-            "#8c2d04",
-            1900,
-            "#d94801",
-            1945,
-            "#fd8d3c",
-            1975,
-            "#fdd0a2",
-            2000,
-            "#c6dbef"
-          ],
-          "fill-opacity": 0.8
-        }
-      },
-      {
-        "id": "panden-amsterdam",
-        "type": "fill",
-        "title": "Panden Amsterdam (eigen filter)",
-        "source": "bag-panden",
-        "source-layer": "pand",
+        "title": "Province of Utrecht (own filter)",
+        "source": "provinces-source",
+        "source-layer": "netherlands-provinces",
         "filter": [
           "==",
           [
@@ -121,7 +75,7 @@
             0,
             4
           ],
-          "0363"
+          "PV26"
         ],
         "paint": {
           "fill-color": "#c51b7d",
@@ -199,32 +153,11 @@
               ]
             },
             {
-              "label": "EduGIS library (Bunny en Hetzner)",
-              "expanded": true,
-              "children": [
-                {
-                  "layerId": "edugis-woonplaats"
-                },
-                {
-                  "layerId": "edugis-pand"
-                },
-                {
-                  "layerId": "edugis-wateringen-1832"
-                },
-                {
-                  "layerId": "edugis-landen"
-                }
-              ]
-            },
-            {
               "label": "Own styles on a Portolan source",
               "expanded": true,
               "children": [
                 {
-                  "layerId": "panden-bouwjaar"
-                },
-                {
-                  "layerId": "panden-amsterdam"
+                  "layerId": "province-utrecht"
                 }
               ]
             }

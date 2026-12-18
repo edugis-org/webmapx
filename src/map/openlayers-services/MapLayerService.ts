@@ -13,6 +13,7 @@ import { transformExtent, get as getProjection } from 'ol/proj';
 import { unByKey } from 'ol/Observable';
 import type { EventsKey } from 'ol/events';
 import { mayMatchFilter, isSelectiveFilter } from './filter-prefilter';
+import { matchesFilter } from '../../utils/maplibre-expression-evaluator';
 import { intersects } from 'ol/extent';
 import TileLayer from 'ol/layer/Tile';
 import VectorLayer from 'ol/layer/Vector';
@@ -1616,6 +1617,27 @@ export class MapLayerService implements ILayerService {
         return [...seen];
     }
 
+    /**
+     * Whether a native layer draws a feature of its tiles: one of its style layers is for the
+     * feature's source layer and lets it through its filter. `getFeaturesInExtent` hands out
+     * everything in the tiles, drawn or not.
+     */
+    private drawsTileFeature(nativeLayerId: string, feature: any): boolean {
+        const single = this.compositeSubLayerCache.get(nativeLayerId)?.spec;
+        const styleLayers = single ? [single] : this.styleBackedLayerCache.get(nativeLayerId)?.layerConfig.layers;
+        if (!styleLayers?.length) return true;
+        const { geometry: _geometry, layer, ...properties } = feature.getProperties?.() ?? {};
+        const subject = {
+            type: 'Feature',
+            id: feature.getId?.(),
+            geometry: { type: feature.getType?.() ?? feature.getGeometry?.()?.getType?.() },
+            properties,
+        };
+        const zoom = this.store.getState().zoomLevel ?? 0;
+        return styleLayers.some((style) => (!style['source-layer'] || !layer || style['source-layer'] === layer)
+            && matchesFilter(style.filter, subject as never, zoom));
+    }
+
     async queryLayerFeatures(layerId: string, options?: QueryLayerFeaturesOptions): Promise<GeoJSON.FeatureCollection> {
         const nativeLayerIds = this.logicalToNative.get(layerId) ?? [];
         if (nativeLayerIds.length === 0) return { type: 'FeatureCollection', features: [] };
@@ -1725,6 +1747,7 @@ export class MapLayerService implements ILayerService {
                     const sl = f.get?.('layer') ?? (f as any)['sourceLayer'];
                     if (sl && sl !== options.sourceLayer) continue;
                 }
+                if (!this.drawsTileFeature(nativeLayerId, f)) continue;
                 try {
                     const olFeature = typeof f.getFlatCoordinates === 'function'
                         ? toFeature(f as RenderFeature)

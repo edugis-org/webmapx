@@ -7,8 +7,8 @@
  *   PMTiles `visual` for the Dutch provinces, the GeoParquet `data` for the small Natural
  *   Earth countries (which ship no PMTiles);
  * - as a source URL: the collection's current data under the config's own paint and filter
- *   (the EduGIS BAG buildings, filtered to Amsterdam by the municipality code their id
- *   starts with).
+ *   (the same provinces, filtered to Utrecht by its code). Everything comes from the one
+ *   reference catalog: a library that is still being rearranged moved away under this test.
  * The reference catalog is hosted on source.coop, so the suite skips rather than fails
  * when that host is unreachable.
  *
@@ -99,23 +99,19 @@ export async function run({ page, engine, baseUrl }) {
   }, undefined, 'the labeled publisher style never reached the map');
   if (labeledHasLabels !== 'yes') fail('#style-labeled was drawn without its label layer — the default style was used instead');
 
-  // portolan:// as a source URL, under the config's own filter: only Amsterdam's
-  // buildings (BAG ids start with the municipality code, 0363 for Amsterdam).
-  await page.evaluate(async () => {
-    const map = document.querySelector('webmapx-map');
-    await map.addLayerRequest({ layerId: 'panden-amsterdam' });
-    const adapter = await map.getAdapterAsync();
-    adapter.setViewport([4.8897, 52.3731], 15, { animate: false });
-  });
-  const ids = await poll(async ([fnSource, id]) => {
+  // portolan:// as a source URL, under the config's own filter: only Utrecht (PV26), while
+  // the whole country is in view.
+  const added = await page.evaluate(() => document.querySelector('webmapx-map').addLayerRequest({ layerId: 'province-utrecht' }));
+  if (!added) fail('the layer on a portolan:// source was refused: can its collection still be read?');
+  const filtered = await poll(async ([fnSource, id]) => {
     const read = new Function(`return (${fnSource})`)();
-    const found = (await read(id)).map((p) => String(p.identificatie ?? '')).filter(Boolean);
-    return found.length > 0 ? found : null;
-  }, [features.toString(), 'panden-amsterdam'], 'no Amsterdam buildings were drawn from the portolan:// source');
-  const outside = ids.filter((id) => !id.startsWith('0363'));
-  if (outside.length) fail(`the filter let through ${outside.length} buildings outside Amsterdam, e.g. ${outside[0]}`);
+    const names = (await read(id)).map((p) => p.naam).filter(Boolean);
+    return names.length > 0 ? [...new Set(names)].sort() : null;
+  }, [features.toString(), 'province-utrecht'], 'nothing was drawn from the portolan:// source');
+  if (provinceNames.length < 2) fail('only one province in view, so the filter is not tested');
+  if (filtered.join() !== 'Utrecht') fail(`the filter should leave Utrecht, got ${filtered.join(', ')}`);
 
-  console.log(`  provinces drawn: ${provinceNames.length}, countries loaded: ${countryCount}, Amsterdam buildings: ${ids.length}`);
+  console.log(`  provinces drawn: ${provinceNames.length}, countries loaded: ${countryCount}, after the filter: ${filtered.join(', ')}`);
   if (process.env.WEBMAPX_SCREENSHOT) {
     await page.waitForTimeout(1500);
     await page.screenshot({ path: process.env.WEBMAPX_SCREENSHOT.replace('{engine}', engine) });
