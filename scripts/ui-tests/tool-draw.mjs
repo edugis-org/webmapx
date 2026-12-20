@@ -445,11 +445,23 @@ async function assertActiveDrawLayerRenderedAtMapCenter(page, activeLayerType, e
       };
     }
 
-    const sourceId = typeof mapLayerEntry?.sourceId === 'string' ? mapLayerEntry.sourceId : null;
-    const sourceData = sourceId ? adapter.getSourceData(sourceId) : null;
-    const sourceFeatureCount = sourceData && typeof sourceData !== 'string' && Array.isArray(sourceData.features)
-      ? sourceData.features.length
-      : 0;
+    // The draw tool hands a drawn feature to the source in the next animation
+    // frame (`refreshDrawLayerSource`), and on a loaded machine that frame can
+    // come later than this check. So wait for the feature; one that is really
+    // lost never arrives and still fails.
+    const countSourceFeatures = () => {
+      const sourceId = adapter.store.getState().mapLayers?.[`${layerId}-map`]?.sourceId;
+      const sourceData = typeof sourceId === 'string' ? adapter.getSourceData(sourceId) : null;
+      return Array.isArray(sourceData?.features) ? sourceData.features.length : 0;
+    };
+    const started = performance.now();
+    let sourceFeatureCount = countSourceFeatures();
+    const late = sourceFeatureCount < 1;
+    while (sourceFeatureCount < 1 && performance.now() - started < 10_000) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      sourceFeatureCount = countSourceFeatures();
+    }
+    const lateMs = late ? Math.round(performance.now() - started) : 0;
 
     if (sourceFeatureCount < 1) {
       return {
@@ -468,25 +480,38 @@ async function assertActiveDrawLayerRenderedAtMapCenter(page, activeLayerType, e
         ok: true,
         layerId,
         hitCount: null,
+        lateMs,
         reason: null,
       };
     }
 
-    const features = await adapter.queryService.queryFeatures(
+    // Drawing follows the source, again some frames later (MapLibre cuts the
+    // new data into tiles in a worker first).
+    const queryCenter = () => adapter.queryService.queryFeatures(
       { pixel, lngLat: center },
       { layerIds: [`${layerId}-map`], tolerancePx: 10, includeWMS: false }
     );
+    const renderStarted = performance.now();
+    let features = await queryCenter();
+    while (features.length < 1 && performance.now() - renderStarted < 10_000) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      features = await queryCenter();
+    }
 
     return {
       ok: features.length > 0,
       layerId,
       hitCount: features.length,
+      lateMs,
       reason: features.length > 0
         ? null
         : `No rendered features found for layerId "${layerId}" at map center`,
     };
   }, { expectedType: activeLayerType, expectedEngine: engine });
 
+  if (result.lateMs) {
+    console.log(`NOTE tool-draw (${engine}): the drawn feature reached the source ${result.lateMs} ms after the first look`);
+  }
   if (!result.ok) {
     fail(`Expected active draw layer "${activeLayerType}" to remain visible after basemap switch. ${result.reason}`);
   }

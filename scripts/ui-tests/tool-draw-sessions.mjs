@@ -58,14 +58,19 @@ window.__draw = {
     for (const c of [[cx - 8, cy - 4], [cx + 8, cy - 4], [cx + 1, cy + 7]]) await this.emit('click', c);
     await this.emit('contextmenu', [cx + 1, cy + 7]);
   },
-  /** Drags a lasso of ±\`px\` pixels around \`centre\`. Moves are paced, since the
-   *  tool handles at most one pointer move per animation frame. */
+  /** Drags a lasso of ±\`px\` pixels around \`centre\`. The tool handles at most
+   *  one pointer move per animation frame and keeps only the latest, so each
+   *  move waits until the previous one is handled: on a loaded machine a frame
+   *  can take longer than any fixed pause, and the ring then loses corners. */
   async lasso(centre, px) {
     const adapter = await this.adapter();
     const p = adapter.project(centre);
     const ring = [[-px, -px], [px, -px], [px, px], [-px, px]].map(([dx, dy]) => adapter.unproject([p[0] + dx, p[1] + dy]));
     await this.emit('pointer-down', ring[0]);
-    for (const c of ring.slice(1)) { await this.emit('pointer-move', c); await this.sleep(60); }
+    for (const c of ring.slice(1)) {
+      await this.emit('pointer-move', c);
+      await this.waitFor(() => this.tool().moveRafId === null, 10000, 'pointer move handled');
+    }
     await this.emit('pointer-up', ring[ring.length - 1]);
   },
   selectedTypes() {
