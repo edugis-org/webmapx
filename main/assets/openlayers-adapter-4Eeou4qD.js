@@ -1,0 +1,1 @@
+import{r as e}from"./openlayers-adapter-CkZeQ2cn.js";export{e as OpenLayersAdapter};

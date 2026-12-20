@@ -1,0 +1,322 @@
+{
+  "version": 0,
+  "project": {
+    "id": "isochroon",
+    "title": "Isochronen",
+    "description": "How far can you travel in 5, 10, 15 or 20 minutes? Check whether the ambulance posts reach everyone within the legal 15 minutes"
+  },
+  "map": {
+    "label": "Isochronen",
+    "center": [
+      5.40662,
+      52.38061
+    ],
+    "zoom": 6.83,
+    "type": "maplibre",
+    "style": {
+      "version": 8,
+      "sources": {},
+      "layers": []
+    },
+    "bearing": 0,
+    "pitch": 0
+  },
+  "layerData": {
+    "sources": [
+      {
+        "id": "openstreetmap-source",
+        "type": "raster",
+        "service": "xyz",
+        "url": [
+          "https://tiles.edugis.nl/mapproxy/osm/tiles/osm_EPSG900913/{z}/{x}/{y}.png?origin=nw"
+        ],
+        "tileSize": 256,
+        "maxzoom": 19,
+        "attribution": "&copy; <a href=\"https://www.openstreetmap.org/about\" target=\"copyright\">OpenStreetMap contributors</a>"
+      },
+      {
+        "id": "esriworldimagery-source",
+        "type": "raster",
+        "service": "xyz",
+        "url": [
+          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+        ],
+        "tileSize": 256,
+        "maxzoom": 22,
+        "attribution": "ESRI World Imagery"
+      }
+    ],
+    "layers": [
+      {
+        "id": "ambulanceposten",
+        "title": "Ambulanceposten",
+        "type": "style",
+        "sources": {
+          "source": {
+            "type": "geojson",
+            "data": "data/ambulanceposten/ambulanceposten.geojson",
+            "attribution": "&copy; <a href=\"https://www.openstreetmap.org/copyright\" target=\"copyright\">OpenStreetMap contributors</a>"
+          }
+        },
+        "layers": [
+          {
+            "id": "ambulanceposten-layer",
+            "type": "circle",
+            "source": "source",
+            "paint": {
+              "circle-color": "#d7191c",
+              "circle-radius": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "zoom"
+                ],
+                6,
+                4,
+                12,
+                8
+              ],
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": [
+                "interpolate",
+                [
+                  "linear"
+                ],
+                [
+                  "zoom"
+                ],
+                6,
+                1.5,
+                12,
+                2.5
+              ]
+            }
+          }
+        ],
+        "metadata": {
+          "title": "Ambulanceposten",
+          "label": "Ambulanceposten",
+          "abstract": "Ambulanceposten (standplaatsen) in Nederland volgens OpenStreetMap, december 2026. RIVM telt 232 posten met 24/7-paraatheid; in OpenStreetMap ontbreken er enkele en niet van elke post is bekend of hij dag en nacht bemand is. Wettelijke norm: bij 95% van de spoedritten (A1) is de ambulance binnen 15 minuten na de melding ter plaatse. RIVM rekent daarvoor met 12 minuten rijtijd plus 3 minuten melding en uitruk.",
+          "attributes": {
+            "translations": [
+              {
+                "name": "naam",
+                "translation": "Naam"
+              },
+              {
+                "name": "organisatie",
+                "translation": "Organisatie"
+              },
+              {
+                "name": "adres",
+                "translation": "Adres"
+              },
+              {
+                "name": "postcode",
+                "translation": "Postcode"
+              },
+              {
+                "name": "plaats",
+                "translation": "Plaats"
+              },
+              {
+                "name": "osm",
+                "translation": "OpenStreetMap"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "openstreetmap",
+        "title": "Standaard (OSM)",
+        "type": "raster",
+        "source": "openstreetmap-source",
+        "metadata": {
+          "swatch": "#dfdfd2",
+          "legendurl": "https://mapserver.edugis.nl/legends/wereld/osm_logo.png",
+          "label": "Standaard (OSM)"
+        }
+      },
+      {
+        "id": "esriworldimagery",
+        "title": "Wereld (ESRI World Imagery)",
+        "type": "raster",
+        "source": "esriworldimagery-source",
+        "metadata": {
+          "swatch": "#596138",
+          "reference": true,
+          "label": "Wereld (ESRI World Imagery)"
+        }
+      },
+      {
+        "id": "snelwegen",
+        "title": "Snelwegen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/osmbrightroads.json",
+        "metadata": {
+          "swatch": "#ffdaa6"
+        }
+      },
+      {
+        "id": "wegen",
+        "title": "Wegen",
+        "type": "style",
+        "url": "https://kaart.edugis.nl/v2/maps/layers/osmbrightallroads.json",
+        "metadata": {
+          "swatch": "hsla(0, 0%, 89%, 0.56)"
+        }
+      }
+    ]
+  },
+  "state": {
+    "activeBackground": "openstreetmap",
+    "activeLayers": [
+      {
+        "ref": "esriworldimagery",
+        "visible": true
+      },
+      {
+        "ref": "snelwegen",
+        "visible": true
+      },
+      {
+        "ref": "wegen",
+        "visible": true
+      },
+      {
+        "ref": "ambulanceposten",
+        "visible": true
+      }
+    ],
+    "activeExclusiveLayers": {
+      "basemap": "openstreetmap"
+    }
+  },
+  "tools": {
+    "mainToolbar": {
+      "type": "toolbar",
+      "enabled": true,
+      "position": "top-left",
+      "orientation": "vertical",
+      "panel": {
+        "enabled": true,
+        "position": "after"
+      },
+      "items": [
+        {
+          "type": "isochrone",
+          "id": "isochrone",
+          "enabled": true
+        },
+        {
+          "id": "search",
+          "type": "search",
+          "enabled": true,
+          "title": "Search",
+          "provider": "nominatim",
+          "attribution": "&copy; OpenStreetMap contributors | &copy; Nominatim"
+        },
+        {
+          "id": "layers",
+          "type": "layerTree",
+          "enabled": true,
+          "title": "Catalog",
+          "tree": [
+            {
+              "layerId": "ambulanceposten"
+            },
+            {
+              "layerId": "snelwegen"
+            },
+            {
+              "layerId": "wegen"
+            },
+            {
+              "layerId": "esriworldimagery"
+            }
+          ]
+        },
+        {
+          "id": "info",
+          "type": "info",
+          "enabled": true,
+          "title": "Feature info"
+        }
+      ]
+    },
+    "attribution": {
+      "type": "attributionControl",
+      "enabled": true,
+      "position": "edge-bottom-right"
+    },
+    "coordinates": {
+      "type": "coordinates",
+      "enabled": true,
+      "position": "bottom-center"
+    },
+    "navigation": {
+      "type": "navigation",
+      "enabled": true,
+      "position": "bottom-right",
+      "direction": "vertical",
+      "orientation": "vertical"
+    },
+    "scale": {
+      "type": "scaleControl",
+      "enabled": true,
+      "position": "bottom-right",
+      "maxWidth": 140,
+      "margin": "0 0 5px 0"
+    },
+    "zoomLevel": {
+      "type": "zoomLevel",
+      "enabled": true,
+      "position": "bottom-left"
+    },
+    "spinner": {
+      "type": "spinner",
+      "enabled": true,
+      "position": "middle-center"
+    },
+    "legendToolbar": {
+      "type": "toolbar",
+      "enabled": true,
+      "position": "top-right",
+      "orientation": "vertical",
+      "tooltipPlacement": "left",
+      "panel": {
+        "enabled": true,
+        "position": "after",
+        "opened": false
+      },
+      "items": [
+        {
+          "id": "legend",
+          "type": "layerOverview",
+          "enabled": true,
+          "title": "Legend",
+          "color": "purple"
+        }
+      ]
+    }
+  },
+  "runtimeMap": {
+    "maxBounds": [
+      3.16065,
+      51.10964,
+      7.65533,
+      53.61724
+    ]
+  },
+  "ui": {
+    "palette": "ocean",
+    "font": "poppins",
+    "style": "classroom"
+  },
+  "_devTools": {
+    "configedit": false
+  }
+}
