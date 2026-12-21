@@ -52,7 +52,8 @@ export class WebmapxNavigationControl extends WebmapxBaseTool {
       display: inline-flex;
       pointer-events: auto;
       font-size: var(--webmapx-navigation-font-size, var(--font-size-small, 12px));
-      color: var(--webmapx-navigation-color, var(--color-text-primary, #16202a));
+      /* Only icons in here (+, −, compass), so the palette's icon colour. */
+      color: var(--webmapx-navigation-color, var(--webmapx-icon-color, var(--color-text-primary, #16202a)));
     }
 
     .nav-shell {

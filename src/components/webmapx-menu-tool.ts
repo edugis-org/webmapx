@@ -180,9 +180,11 @@ export class WebmapxMenuTool extends WebmapxBaseTool {
       white-space: nowrap;
     }
 
+    /* The palette's icon colour, as on the toolbar; the label keeps the text colour. */
     .menu-row sl-icon {
       flex: 0 0 auto;
       font-size: 1.1em;
+      color: var(--webmapx-icon-color, currentColor);
     }
 
     .empty {
